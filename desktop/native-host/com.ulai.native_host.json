@@ -1,0 +1,9 @@
+﻿{
+    "path":  "C:\\Laragon\\www\\universal-local-ai\\desktop\\native-host\\ulai-native-host.bat",
+    "description":  "Universal Local AI Agent Native Messaging Host",
+    "name":  "com.ulai.native_host",
+    "allowed_origins":  [
+                            "chrome-extension://pololhmadkohlepedgacpkdblpkbbnpb/"
+                        ],
+    "type":  "stdio"
+}

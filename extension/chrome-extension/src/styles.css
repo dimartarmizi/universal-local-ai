@@ -1,0 +1,73 @@
+.ulai-tool-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  background: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  padding: 6px 10px;
+  margin-bottom: 6px;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+}
+
+.ulai-tool-label {
+  font-weight: 600;
+  color: #38bdf8;
+}
+
+.ulai-run-btn {
+  background: #2563eb;
+  color: #ffffff;
+  border: none;
+  border-radius: 6px;
+  padding: 4px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ulai-run-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
+.ulai-tool-status {
+  color: #cbd5e1;
+}
+
+.ulai-toggle-btn {
+  background: transparent;
+  color: #94a3b8;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  padding: 2px 8px;
+  font-size: 11px;
+  cursor: pointer;
+  margin-left: auto;
+}
+
+.ulai-toggle-btn:hover {
+  color: #e2e8f0;
+  border-color: #64748b;
+}
+
+.ulai-hidden {
+  display: none !important;
+}
+
+.ulai-result-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: #0f172a;
+  color: #94a3b8;
+  border: 1px solid #334155;
+  border-radius: 999px;
+  padding: 4px 12px;
+  font-family: system-ui, sans-serif;
+  font-size: 12px;
+  margin: 4px 0;
+}

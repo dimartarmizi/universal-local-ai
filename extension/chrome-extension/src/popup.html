@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <title>Universal Local AI Agent</title>
+  <style>
+    body { width: 340px; font-family: system-ui, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 14px; }
+    h1 { font-size: 15px; margin: 0 0 8px; }
+    .status { font-size: 12px; padding: 6px 8px; border-radius: 6px; background: #1e293b; margin-bottom: 10px; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin: 8px 0 4px; }
+    input[type="text"], input[type="password"] { width: 100%; box-sizing: border-box; padding: 7px 8px; border-radius: 6px; border: 1px solid #334155; background: #020617; color: #e2e8f0; }
+    .row { display: flex; gap: 8px; margin-top: 10px; }
+    button { flex: 1; padding: 8px; border: 0; border-radius: 6px; font-weight: 600; cursor: pointer; background: #2563eb; color: #fff; font-size: 12px; }
+    button.secondary { background: #334155; }
+    button.approve { background: #16a34a; }
+    button.deny { background: #dc2626; }
+    .approvals { margin-top: 12px; border-top: 1px solid #334155; padding-top: 10px; }
+    .approval-item { background: #1e293b; padding: 8px; border-radius: 6px; margin-bottom: 8px; font-size: 12px; }
+    pre { background: #020617; padding: 6px; border-radius: 4px; overflow-x: auto; font-size: 11px; }
+  </style>
+</head>
+<body>
+  <h1>Universal Local AI Agent</h1>
+  <div id="status" class="status">Memeriksa koneksi...</div>
+
+  <div class="row" style="margin-top:0;margin-bottom:10px;">
+    <button id="quickStartBtn" class="approve" style="padding:10px;font-size:13px;">🚀 Start Agent &amp; Kirim Prompt</button>
+  </div>
+
+  <label for="agentUrl">Local Agent URL</label>
+  <input id="agentUrl" type="text" placeholder="http://127.0.0.1:4317" />
+
+  <label for="authToken">Auth Token</label>
+  <input id="authToken" type="password" placeholder="Tempel token dari terminal agent" />
+
+  <label style="display:flex;align-items:center;gap:6px;margin-top:8px;">
+    <input id="useNative" type="checkbox" /> Gunakan Chrome Native Messaging
+  </label>
+
+  <label style="display:flex;align-items:center;gap:6px;margin-top:6px;color:#fbbf24;">
+    <input id="autoApproveAll" type="checkbox" /> Auto-Approve Semua Tool (Bypass Ask)
+  </label>
+
+  <label style="display:flex;align-items:center;gap:6px;margin-top:6px;color:#38bdf8;">
+    <input id="autoRunTools" type="checkbox" /> Full-Auto: Auto-Run &amp; Auto-Kirim Hasil
+  </label>
+
+  <label style="display:flex;align-items:center;gap:6px;margin-top:6px;color:#a78bfa;">
+    <input id="hideToolJson" type="checkbox" /> Sembunyikan JSON Tool (Clean UI)
+  </label>
+
+  <div class="row">
+    <button id="saveBtn">Simpan</button>
+    <button id="stopAgentBtn" class="deny">Stop Agent</button>
+  </div>
+
+  <div class="approvals">
+    <strong style="font-size:12px;">Pending Approvals</strong>
+    <div id="approvalsList" style="margin-top:6px;font-size:12px;color:#94a3b8;">Memuat...</div>
+  </div>
+
+  <script type="module" src="popup.js"></script>
+</body>
+</html>

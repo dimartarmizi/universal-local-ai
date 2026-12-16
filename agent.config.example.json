@@ -1,0 +1,27 @@
+{
+  "host": "127.0.0.1",
+  "port": 4317,
+  "authToken": "change-me-to-a-strong-local-secret",
+  "autoApproveAll": false,
+  "allowedRoots": [
+    "C:\\Laragon\\www\\universal-local-ai\\sandbox"
+  ],
+  "permissions": {
+    "fs_list_dir": "allow",
+    "fs_read_file": "allow",
+    "fs_search_files": "allow",
+    "fs_write_file": "ask",
+    "fs_edit_file": "ask",
+    "fs_delete_file": "ask",
+    "browser_open_url": "ask",
+    "browser_click": "ask",
+    "browser_type": "ask",
+    "browser_get_text": "allow",
+    "browser_screenshot": "allow",
+    "browser_close": "allow",
+    "terminal_run": "ask",
+    "system_info": "allow",
+    "system_processes": "allow"
+  },
+  "externalMcpServers": []
+}

@@ -1,0 +1,58 @@
+{
+  "manifest_version": 3,
+  "name": "Universal Local AI Agent",
+  "version": "0.1.0",
+  "description": "Hubungkan ChatGPT Web, Gemini Web, dan DeepSeek Web ke Local MCP Agent (Filesystem & Browser Control).",
+  "permissions": ["nativeMessaging", "storage", "activeTab"],
+  "host_permissions": [
+    "http://127.0.0.1:4317/*",
+    "http://localhost:4317/*",
+    "https://chatgpt.com/*",
+    "https://chat.openai.com/*",
+    "https://gemini.google.com/*",
+    "https://chat.deepseek.com/*",
+    "https://meta.ai/*",
+    "https://www.meta.ai/*",
+    "https://claude.ai/*",
+    "https://grok.com/*",
+    "https://chat.qwen.ai/*",
+    "https://chat.z.ai/*"
+  ],
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    },
+    "default_popup": "popup.html",
+    "default_title": "Universal Local AI Agent"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://chatgpt.com/*",
+        "https://chat.openai.com/*",
+        "https://gemini.google.com/*",
+        "https://chat.deepseek.com/*",
+        "https://meta.ai/*",
+        "https://www.meta.ai/*",
+        "https://claude.ai/*",
+        "https://grok.com/*",
+        "https://chat.qwen.ai/*",
+        "https://chat.z.ai/*"
+      ],
+      "js": ["content.js"],
+      "css": ["styles.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}

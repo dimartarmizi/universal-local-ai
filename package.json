@@ -1,0 +1,24 @@
+{
+  "name": "universal-local-ai",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Universal Local AI Agent (MCP + Chrome Extension MV3 + Native Messaging + Playwright + Sandboxed Filesystem + AI Gateway)",
+  "workspaces": [
+    "packages/shared",
+    "agent",
+    "desktop/native-host",
+    "extension/chrome-extension",
+    "gateway"
+  ],
+  "scripts": {
+    "build": "npm run build --workspace=@ulai/shared && npm run build --workspace=@ulai/agent && npm run build --workspace=@ulai/native-host && npm run build --workspace=@ulai/chrome-extension && npm run build --workspace=@ulai/gateway",
+    "test": "npm run test --workspace=@ulai/shared && npm run test --workspace=@ulai/agent",
+    "start:agent": "npm run start --workspace=@ulai/agent",
+    "start:gateway": "npm run start --workspace=@ulai/gateway",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.0",
+    "typescript": "^5.7.2"
+  }
+}
