@@ -215,8 +215,9 @@ pub fn build_system_prompt(config: &AppConfig) -> String {
         "}".into(),
         "```".into(),
         String::new(),
-        "3. Aplikasi Universal Local AI akan otomatis membaca blok `ulai-tool`, mengeksekusinya di PC lokal, dan mengirim hasilnya balik sebagai blok `ulai-tool-result`.".into(),
-        "4. JANGAN mengarang hasil atau memberi instruksi manual jika tool tersedia. Langsung tulis blok `ulai-tool`.".into(),
+        "3. Aplikasi Universal Local AI akan otomatis membaca blok `ulai-tool` di jawaban utama (bukan di dalam Thought Process / pemikiran internal), mengeksekusinya di PC lokal, lalu mengirim hasilnya balik sebagai `ulai-tool-result`.".into(),
+        "4. JANGAN mengarang hasil. Namun jika hasil `ulai-tool-result` yang diterima SUDAH cukup untuk menjawab permintaan pengguna, JANGAN panggil tool lagi — langsung berikan jawaban akhir yang jelas.".into(),
+        "5. Jangan mengulang panggilan tool yang sama jika hasilnya sudah berhasil diterima.".into(),
         String::new(),
         "Daftar tool yang tersedia:".into(),
     ];

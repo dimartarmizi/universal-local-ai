@@ -2,7 +2,6 @@
   if (window.__ULAI_RUST_BRIDGE_INSTALLED__) return;
   window.__ULAI_RUST_BRIDGE_INSTALLED__ = true;
 
-  // --- 1. Private CDP RPC bridge (Zero CORS, Zero CSP, Zero Token Exposure) ---
   const pendingCalls = new Map();
   let callSeq = 0;
 
@@ -11,92 +10,230 @@
     if (!entry) return;
     pendingCalls.delete(callId);
     if (ok) entry.resolve(data);
-    else entry.reject(new Error(error || "Unknown Rust bridge error"));
+    else entry.reject(new Error(error || "Bridge error"));
   };
 
   function rpc(action, payload = {}) {
     return new Promise((resolve, reject) => {
-      if (typeof window.ulaiCall !== "function") {
-        reject(new Error("CDP binding ulaiCall belum siap."));
-        return;
-      }
-      const callId = "c_" + Date.now() + "_" + ++callSeq;
+      const callId = "c_" + ++callSeq;
       pendingCalls.set(callId, { resolve, reject });
       window.ulaiCall(JSON.stringify({ callId, action, payload }));
     });
   }
 
-  // --- 2. Styles ---
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  let spinnerSeq = 0;
+
+  function svgEl(tag, attrs = {}) {
+    const el = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+    return el;
+  }
+
+  function createSpinnerEl() {
+    const gradId = `RadialGradient8932_${++spinnerSeq}`;
+    const svg = svgEl("svg", { class: "ulai-spinner", width: 15, height: 15, viewBox: "0 0 20 20" });
+    const defs = svgEl("defs");
+    const grad = svgEl("linearGradient", { id: gradId });
+    grad.append(
+      svgEl("stop", { offset: "0%", "stop-color": "currentColor", "stop-opacity": "1" }),
+      svgEl("stop", { offset: "100%", "stop-color": "currentColor", "stop-opacity": "0.25" })
+    );
+    defs.append(grad);
+    svg.append(
+      defs,
+      svgEl("circle", {
+        class: "ulai-spinner-circle",
+        cx: 10,
+        cy: 10,
+        r: 8,
+        stroke: `url(#${gradId})`,
+        "stroke-width": 2,
+        fill: "none",
+      })
+    );
+    return svg;
+  }
+
+  function createIconEl(cls, paths) {
+    const svg = svgEl("svg", {
+      class: cls,
+      width: 14,
+      height: 14,
+      viewBox: "0 0 20 20",
+      fill: "none",
+      stroke: "currentColor",
+      "stroke-width": 1.9,
+      "stroke-linecap": "round",
+      "stroke-linejoin": "round",
+    });
+    for (const p of paths) svg.append(svgEl(p[0], p[1]));
+    return svg;
+  }
+
+  const createCheckIconEl = () =>
+    createIconEl("ulai-icon ulai-icon-ok", [["path", { d: "M4.5 10.5l3.5 3.5 7.5-8" }]]);
+  const createErrIconEl = () =>
+    createIconEl("ulai-icon ulai-icon-err", [["path", { d: "M6 6l8 8M14 6l-8 8" }]]);
+  const createSettingsIconEl = () =>
+    createIconEl("", [
+      ["circle", { cx: 10, cy: 10, r: 2.75 }],
+      [
+        "path",
+        {
+          d: "M16.2 12.2a1.3 1.3 0 0 0 .26 1.43l.05.05a1.58 1.58 0 1 1-2.23 2.23l-.05-.05a1.3 1.3 0 0 0-1.43-.26 1.3 1.3 0 0 0-.79 1.19v.14a1.58 1.58 0 1 1-3.16 0v-.07a1.3 1.3 0 0 0-.85-1.19 1.3 1.3 0 0 0-1.43.26l-.05.05a1.58 1.58 0 1 1-2.23-2.23l.05-.05a1.3 1.3 0 0 0 .26-1.43 1.3 1.3 0 0 0-1.19-.79H3.2a1.58 1.58 0 1 1 0-3.16h.07a1.3 1.3 0 0 0 1.19-.85 1.3 1.3 0 0 0-.26-1.43l-.05-.05a1.58 1.58 0 1 1 2.23-2.23l.05.05a1.3 1.3 0 0 0 1.43.26h.06a1.3 1.3 0 0 0 .79-1.19V3.2a1.58 1.58 0 1 1 3.16 0v.07a1.3 1.3 0 0 0 .79 1.19 1.3 1.3 0 0 0 1.43-.26l.05-.05a1.58 1.58 0 1 1 2.23 2.23l-.05.05a1.3 1.3 0 0 0-.26 1.43v.06a1.3 1.3 0 0 0 1.19.79h.14a1.58 1.58 0 1 1 0 3.16h-.07a1.3 1.3 0 0 0-1.19.79z",
+        },
+      ],
+    ]);
+
   const style = document.createElement("style");
   style.textContent = `
+    @keyframes spin8932 { to { transform: rotate(360deg); } }
+    .ulai-spinner { flex-shrink: 0; color: hsl(228, 97%, 58%); display: inline-block; }
+    .ulai-spinner-circle { transform-origin: 50% 50%; animation: spin8932 0.5s infinite linear; }
+    .ulai-icon { flex-shrink: 0; display: inline-block; }
+    .ulai-icon-ok { color: #22c55e; }
+    .ulai-icon-err { color: #ef4444; }
+    [data-ulai-hidden="1"] { display: none !important; }
+    [data-ulai-bubble-collapsed="1"] {
+      max-height: 0 !important; overflow: hidden !important;
+      margin: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; opacity: 0 !important;
+    }
+
     .ulai-tool-bar {
-      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
-      background: #0f172a; color: #e2e8f0; border: 1px solid #334155;
-      border-radius: 8px; padding: 6px 10px; margin: 6px 0;
-      font-family: system-ui, -apple-system, sans-serif; font-size: 12px;
+      display: flex; align-items: center; gap: 10px;
+      background: #111113; color: #e4e4e7; border: 1px solid #27272a;
+      border-radius: 8px; padding: 8px 12px; margin: 8px 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      font-size: 12.5px; line-height: 1.4;
     }
-    .ulai-tool-label { font-weight: 600; color: #38bdf8; }
-    .ulai-run-btn {
-      background: #2563eb; color: #fff; border: 0; border-radius: 6px;
-      padding: 4px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    .ulai-tool-indicator { display: inline-flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
+    .ulai-tool-label { font-weight: 500; color: #f4f4f5; }
+    .ulai-tool-status { color: #a1a1aa; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ulai-tool-actions { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .ulai-btn-subtle {
+      background: transparent; color: #a1a1aa; border: 1px solid #27272a;
+      border-radius: 6px; padding: 3px 9px; font-size: 11.5px; font-weight: 500; cursor: pointer;
     }
-    .ulai-run-btn:disabled { opacity: 0.6; cursor: wait; }
-    .ulai-tool-status { color: #cbd5e1; }
-    .ulai-toggle-btn {
-      background: transparent; color: #94a3b8; border: 1px solid #334155;
-      border-radius: 6px; padding: 2px 8px; font-size: 11px; cursor: pointer; margin-left: auto;
-    }
-    .ulai-toggle-btn:hover { color: #e2e8f0; border-color: #64748b; }
-    .ulai-hidden { display: none !important; }
-    .ulai-result-pill {
+    .ulai-btn-subtle:hover:not(:disabled) { color: #f4f4f5; border-color: #3f3f46; background: #18181b; }
+    .ulai-btn-subtle:disabled { opacity: 0.45; cursor: default; }
+
+    .ulai-collapse-header {
       display: inline-flex; align-items: center; gap: 8px;
-      background: #0f172a; color: #94a3b8; border: 1px solid #334155;
-      border-radius: 999px; padding: 4px 12px; font-family: system-ui, sans-serif;
-      font-size: 12px; margin: 4px 0;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      font-size: 12px; color: inherit; opacity: 0.85; padding: 2px 0; user-select: none;
     }
+    .ulai-collapse-btn {
+      background: rgba(128,128,128,0.16); color: inherit;
+      border: 1px solid rgba(128,128,128,0.3); border-radius: 5px;
+      padding: 2px 8px; font-size: 11px; font-weight: 500; cursor: pointer;
+    }
+    .ulai-collapse-btn:hover { background: rgba(128,128,128,0.28); }
+    .ulai-result-drawer {
+      background: #111113; color: #d4d4d8; border: 1px solid #27272a;
+      border-radius: 8px; padding: 8px 10px; margin: 4px 0 8px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      font-size: 12px; max-height: 220px; overflow: auto;
+      white-space: pre-wrap; word-break: break-word;
+    }
+
     #ulai-floating-dock {
-      position: fixed; right: 16px; bottom: 18px; z-index: 2147483640;
-      font-family: system-ui, -apple-system, sans-serif;
+      position: fixed; right: 16px; bottom: 16px; z-index: 2147483640;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
       display: flex; flex-direction: column; align-items: flex-end; gap: 8px;
     }
     .ulai-dock-pill {
       display: flex; align-items: center; gap: 8px;
-      background: rgba(15, 23, 42, 0.95); color: #e2e8f0;
-      border: 1px solid #334155; border-radius: 999px;
-      padding: 7px 12px; box-shadow: 0 10px 30px rgba(0,0,0,0.45);
-      font-size: 12px; backdrop-filter: blur(8px);
+      background: #111113; color: #e4e4e7; border: 1px solid #27272a; border-radius: 9px;
+      padding: 6px 8px 6px 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.35); font-size: 12px;
     }
-    .ulai-dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; box-shadow: 0 0 8px #22c55e; }
-    .ulai-dock-btn {
-      background: #2563eb; color: #fff; border: 0; border-radius: 999px;
-      padding: 4px 10px; font-size: 11px; font-weight: 600; cursor: pointer;
+    .ulai-dock-ws { color: #a1a1aa; max-width: 140px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ulai-dock-sep { width: 1px; height: 14px; background: #27272a; }
+    .ulai-dock-primary {
+      background: #f4f4f5; color: #09090b; border: 0; border-radius: 6px;
+      padding: 5px 10px; font-size: 11.5px; font-weight: 600; cursor: pointer;
     }
-    .ulai-dock-btn.green { background: #16a34a; }
-    .ulai-dock-btn.red { background: #dc2626; }
-    .ulai-dock-btn.ghost { background: #1e293b; color: #cbd5e1; border: 1px solid #334155; }
+    .ulai-dock-primary:disabled { opacity: 0.5; cursor: default; }
+    .ulai-dock-stop {
+      background: transparent; color: #f87171; border: 1px solid #3f3f46;
+      border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 500; cursor: pointer;
+    }
+    .ulai-dock-icon {
+      display: inline-flex; align-items: center; justify-content: center;
+      width: 26px; height: 26px; background: transparent; color: #a1a1aa;
+      border: 1px solid transparent; border-radius: 6px; cursor: pointer;
+    }
+    .ulai-dock-icon:hover { color: #f4f4f5; background: #18181b; border-color: #27272a; }
+
     .ulai-approval-card {
-      width: 310px; background: #0f172a; color: #e2e8f0;
-      border: 1px solid #f59e0b; border-radius: 10px; padding: 10px 12px;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.55); font-size: 12px;
+      width: 300px; background: #111113; color: #e4e4e7; border: 1px solid #3f3f46;
+      border-radius: 10px; padding: 12px; box-shadow: 0 12px 28px rgba(0,0,0,0.45); font-size: 12px;
     }
+    .ulai-approval-title { font-weight: 600; color: #f4f4f5; font-size: 12.5px; }
+    .ulai-approval-reason { color: #a1a1aa; font-size: 11.5px; margin-top: 2px; }
     .ulai-approval-card pre {
-      background: #020617; padding: 6px; border-radius: 6px;
-      max-height: 110px; overflow: auto; font-size: 11px; margin: 6px 0;
-      white-space: pre-wrap; word-break: break-all;
+      background: #09090b; border: 1px solid #27272a; padding: 8px; border-radius: 6px;
+      max-height: 110px; overflow: auto; font-size: 11.5px; margin: 8px 0;
+      font-family: inherit; color: #d4d4d8; white-space: pre-wrap; word-break: break-all;
+    }
+    .ulai-approval-actions { display: flex; gap: 6px; }
+    .ulai-btn-allow {
+      flex: 1; background: #f4f4f5; color: #09090b; border: 0; border-radius: 6px;
+      padding: 6px 10px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .ulai-btn-deny {
+      flex: 1; background: transparent; color: #e4e4e7; border: 1px solid #3f3f46;
+      border-radius: 6px; padding: 6px 10px; font-size: 12px; font-weight: 500; cursor: pointer;
     }
   `;
   (document.head || document.documentElement).appendChild(style);
 
-  // --- 3. State ---
-  let state = {
-    activeRoot: "",
-    autoApproveAll: false,
-    autoRun: true,
-    hideToolJson: true,
-    hubUrl: "",
-  };
-  let initialScanDone = false;
+  const MAX_AUTO_TURNS = 8;
+  const PREFIX_INIT = "Kamu terhubung dengan Universal Local AI Agent";
+  const PREFIX_RESULT = "Hasil eksekusi Local AI Agent:";
+
+  let state = { activeRoot: "", autoApproveAll: false, autoRun: true, hideToolJson: true, hubUrl: "" };
+  let knownToolSet = new Set();
   let lastChatInputEl = null;
+
+  let armed = false;
+  let armedAt = 0;
+  let consecutiveAutoTurns = 0;
+  let isTurnExecuting = false;
+  let lastMutationAt = 0;
+  let lastObservedHref = location.href;
+  let baselinePreCount = 0;
+
+  const executedBlockKeys = new Set();
+  const blockUiState = new Map();
+  const blockHandles = new Map();
+
+  function makeBlockKey(preIndex, rawText) {
+    return `${preIndex}::${rawText.replace(/\s+/g, " ").trim().slice(0, 600)}`;
+  }
+
+  function snapshotExistingBlocks() {
+    const pres = Array.from(document.querySelectorAll("pre"));
+    baselinePreCount = pres.length;
+    pres.forEach((pre, idx) => {
+      const codeEl = pre.querySelector("code") || pre;
+      executedBlockKeys.add(makeBlockKey(idx, codeEl.textContent || ""));
+    });
+  }
+
+  function armForNextReply(resetCount) {
+    snapshotExistingBlocks();
+    armed = true;
+    armedAt = Date.now();
+    lastMutationAt = Date.now();
+    if (resetCount) consecutiveAutoTurns = 0;
+    updateDockStatus();
+  }
+
+  function disarm() {
+    armed = false;
+    updateDockStatus();
+  }
 
   function detectSource() {
     const h = location.hostname;
@@ -111,115 +248,190 @@
     return "web";
   }
 
-  // --- 4. Floating Dock UI (1-Click Connect + Inline Approvals) ---
+  function isIgnoredPre(pre) {
+    if (pre.closest("#ulai-floating-dock, .ulai-result-drawer, [data-message-author-role='user'], user-query, .user-query, .qwen-chat-message-user, [data-ulai-bubble-body='1'], details")) {
+      return true;
+    }
+    let cur = pre.parentElement;
+    for (let d = 0; cur && cur !== document.body && d < 10; d++, cur = cur.parentElement) {
+      const cls = typeof cur.className === "string" ? cur.className.toLowerCase() : "";
+      if (cls.includes("thought") || cls.includes("thinking") || cls.includes("reasoning")) return true;
+    }
+    return false;
+  }
+
+  function isAiGenerating() {
+    const stopSel =
+      'button[data-testid="stop-button"], button[aria-label="Stop generating"], button[aria-label="Stop streaming"], button[aria-label="Stop response"], button[aria-label="Stop"], button[aria-label="Hentikan"], [data-streaming="true"], .result-streaming';
+    const stopEl = document.querySelector(stopSel);
+    if (stopEl && stopEl.offsetParent !== null) return true;
+
+    const composer = lastChatInputEl?.closest("form") || lastChatInputEl?.parentElement?.parentElement;
+    if (composer) {
+      for (const b of composer.querySelectorAll("button, div[role='button']")) {
+        if (b.offsetParent !== null && b.querySelector("svg rect") && !b.querySelector("svg path[d*='M']")) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function updateDockStatus() {
+    const stopBtn = document.getElementById("ulai-stop-auto-btn");
+    if (stopBtn) stopBtn.dataset.ulaiHidden = armed || isTurnExecuting ? "0" : "1";
+  }
+
   function mountDock() {
     if (document.getElementById("ulai-floating-dock")) return;
     const dock = document.createElement("div");
     dock.id = "ulai-floating-dock";
-    dock.innerHTML = `
-      <div id="ulai-inline-approvals"></div>
-      <div class="ulai-dock-pill">
-        <span class="ulai-dot"></span>
-        <strong style="color:#38bdf8;">Local AI</strong>
-        <span id="ulai-ws-label" style="color:#94a3b8;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></span>
-        <button id="ulai-connect-btn" class="ulai-dock-btn green" type="button">⚡ Hubungkan</button>
-        <button id="ulai-hub-btn" class="ulai-dock-btn ghost" type="button" title="Buka Pengaturan & Workspace">⚙️</button>
-      </div>
-    `;
-    (document.body || document.documentElement).appendChild(dock);
 
-    document.getElementById("ulai-connect-btn").addEventListener("click", async () => {
-      const btn = document.getElementById("ulai-connect-btn");
-      btn.disabled = true;
-      btn.textContent = "⏳ Mengirim...";
+    const approvalsWrap = document.createElement("div");
+    approvalsWrap.id = "ulai-inline-approvals";
+
+    const pill = document.createElement("div");
+    pill.className = "ulai-dock-pill";
+
+    const wsLabel = document.createElement("span");
+    wsLabel.id = "ulai-ws-label";
+    wsLabel.className = "ulai-dock-ws";
+    wsLabel.textContent = "Local AI";
+
+    const sep = document.createElement("span");
+    sep.className = "ulai-dock-sep";
+
+    const stopBtn = document.createElement("button");
+    stopBtn.id = "ulai-stop-auto-btn";
+    stopBtn.className = "ulai-dock-stop";
+    stopBtn.dataset.ulaiHidden = "1";
+    stopBtn.type = "button";
+    stopBtn.textContent = "Stop";
+    stopBtn.onclick = disarm;
+
+    const connectBtn = document.createElement("button");
+    connectBtn.id = "ulai-connect-btn";
+    connectBtn.className = "ulai-dock-primary";
+    connectBtn.type = "button";
+    connectBtn.textContent = "Hubungkan";
+    connectBtn.onclick = async () => {
+      connectBtn.disabled = true;
+      connectBtn.textContent = "Menghubungkan...";
       try {
         const res = await rpc("get_system_prompt");
-        const inserted = insertTextIntoChatInput(res.prompt);
-        if (inserted) {
+        disarm();
+        if (insertTextIntoChatInput(res.prompt)) {
           setTimeout(() => {
             submitChatMessage();
-            btn.textContent = "✅ Terhubung";
+            connectBtn.textContent = "Terhubung";
             setTimeout(() => {
-              btn.textContent = "⚡ Hubungkan";
-              btn.disabled = false;
-            }, 2500);
-          }, 350);
+              connectBtn.textContent = "Hubungkan";
+              connectBtn.disabled = false;
+            }, 1800);
+          }, 150);
         } else {
           await navigator.clipboard.writeText(res.prompt).catch(() => {});
-          btn.textContent = "📋 Disalin!";
+          connectBtn.textContent = "Disalin";
           setTimeout(() => {
-            btn.textContent = "⚡ Hubungkan";
-            btn.disabled = false;
-          }, 2000);
+            connectBtn.textContent = "Hubungkan";
+            connectBtn.disabled = false;
+          }, 1800);
         }
-      } catch (e) {
-        btn.textContent = "❌ Gagal";
+      } catch {
+        connectBtn.textContent = "Gagal";
         setTimeout(() => {
-          btn.textContent = "⚡ Hubungkan";
-          btn.disabled = false;
-        }, 2000);
+          connectBtn.textContent = "Hubungkan";
+          connectBtn.disabled = false;
+        }, 1800);
       }
-    });
+    };
 
-    document.getElementById("ulai-hub-btn").addEventListener("click", () => {
-      if (state.hubUrl) window.open(state.hubUrl, "_blank");
-    });
+    const hubBtn = document.createElement("button");
+    hubBtn.className = "ulai-dock-icon";
+    hubBtn.type = "button";
+    hubBtn.title = "Pengaturan & Workspace";
+    hubBtn.append(createSettingsIconEl());
+    hubBtn.onclick = () => state.hubUrl && window.open(state.hubUrl, "_blank");
+
+    pill.append(wsLabel, sep, stopBtn, connectBtn, hubBtn);
+    dock.append(approvalsWrap, pill);
+    (document.body || document.documentElement).append(dock);
   }
 
   async function syncStateAndApprovals() {
     try {
+      const prevHide = state.hideToolJson;
       const s = await rpc("get_state");
       state = { ...state, ...s };
+      if (Array.isArray(s.knownTools)) knownToolSet = new Set(s.knownTools);
+
       const wsLabel = document.getElementById("ulai-ws-label");
       if (wsLabel && state.activeRoot) {
         const parts = state.activeRoot.split(/[\\/]/).filter(Boolean);
         wsLabel.textContent = parts[parts.length - 1] || state.activeRoot;
         wsLabel.title = state.activeRoot;
       }
-      applyVisibilityToAll();
+      if (state.hideToolJson !== prevHide) applyVisibilityToAll();
 
       const appr = await rpc("list_approvals");
       const container = document.getElementById("ulai-inline-approvals");
       if (!container) return;
       const items = appr.approvals || [];
-      if (items.length === 0) {
-        if (container.childElementCount > 0) container.innerHTML = "";
-        return;
-      }
       const idsKey = items.map((i) => i.id).join(",");
       if (container.dataset.lastIds === idsKey) return;
       container.dataset.lastIds = idsKey;
-      container.innerHTML = "";
+      container.replaceChildren();
+
       for (const item of items) {
         const card = document.createElement("div");
         card.className = "ulai-approval-card";
-        card.innerHTML = `
-          <div><strong>⚠️ Izin Tool: ${item.tool}</strong></div>
-          <div style="color:#94a3b8;font-size:11px;">${item.reason || ""}</div>
-          <pre>${JSON.stringify(item.arguments, null, 2)}</pre>
-          <div style="display:flex;gap:6px;">
-            <button class="ulai-dock-btn green" data-act="yes" style="flex:1;padding:6px;">Izinkan</button>
-            <button class="ulai-dock-btn red" data-act="no" style="flex:1;padding:6px;">Tolak</button>
-          </div>
-        `;
-        card.querySelector('[data-act="yes"]').onclick = async () => {
+
+        const title = document.createElement("div");
+        title.className = "ulai-approval-title";
+        title.textContent = `Konfirmasi: ${item.tool}`;
+        card.append(title);
+
+        if (item.reason) {
+          const r = document.createElement("div");
+          r.className = "ulai-approval-reason";
+          r.textContent = item.reason;
+          card.append(r);
+        }
+
+        const preArgs = document.createElement("pre");
+        preArgs.textContent = JSON.stringify(item.arguments, null, 2);
+        card.append(preArgs);
+
+        const acts = document.createElement("div");
+        acts.className = "ulai-approval-actions";
+
+        const yes = document.createElement("button");
+        yes.className = "ulai-btn-allow";
+        yes.type = "button";
+        yes.textContent = "Izinkan";
+        yes.onclick = async () => {
           await rpc("decide_approval", { id: item.id, approved: true });
           container.dataset.lastIds = "";
           void syncStateAndApprovals();
         };
-        card.querySelector('[data-act="no"]').onclick = async () => {
+
+        const no = document.createElement("button");
+        no.className = "ulai-btn-deny";
+        no.type = "button";
+        no.textContent = "Tolak";
+        no.onclick = async () => {
           await rpc("decide_approval", { id: item.id, approved: false });
           container.dataset.lastIds = "";
           void syncStateAndApprovals();
         };
-        container.appendChild(card);
+
+        acts.append(yes, no);
+        card.append(acts);
+        container.append(card);
       }
-    } catch {
-      // Ignore transient poll errors
-    }
+    } catch {}
   }
 
-  // --- 5. Chat Input & Submit Helpers ---
   function insertTextIntoChatInput(text) {
     const selectors = [
       "#prompt-textarea",
@@ -234,30 +446,21 @@
     for (const sel of selectors) {
       const el = document.querySelector(sel);
       if (!el || el.closest("#ulai-floating-dock")) continue;
+      lastChatInputEl = el;
+      el.focus({ preventScroll: true });
       if (el instanceof HTMLTextAreaElement) {
-        lastChatInputEl = el;
-        el.focus();
-        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
-        setter?.call(el, text);
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set?.call(el, text);
         el.dispatchEvent(new Event("input", { bubbles: true }));
         el.dispatchEvent(new Event("change", { bubbles: true }));
         return true;
       }
       if (el.isContentEditable) {
-        lastChatInputEl = el;
-        el.focus();
-        try {
-          const range = document.createRange();
-          range.selectNodeContents(el);
-          const s = window.getSelection();
-          s?.removeAllRanges();
-          s?.addRange(range);
-          if (!document.execCommand("insertText", false, text)) {
-            el.textContent = text;
-          }
-        } catch {
-          el.textContent = text;
-        }
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const s = window.getSelection();
+        s?.removeAllRanges();
+        s?.addRange(range);
+        if (!document.execCommand("insertText", false, text)) el.textContent = text;
         el.dispatchEvent(new InputEvent("input", { bubbles: true, data: text }));
         return true;
       }
@@ -266,25 +469,10 @@
   }
 
   function submitChatMessage() {
-    const sendSelectors = [
-      'button[data-testid="send-button"]',
-      "#send-message-button",
-      'button[aria-label="Send prompt"]',
-      'button[aria-label="Send message"]',
-      'button[aria-label="Send Message"]',
-      'button[aria-label="Send"]',
-      'div[role="button"][aria-label="Send"]',
-      'button[aria-label="Kirim pesan"]',
-      'div[role="button"][aria-label="Kirim"]',
-      "button.send-button",
-      'div[role="button"][aria-label*="Send"]',
-      'div[role="button"][aria-label*="Kirim"]',
-      'button[type="submit"]',
-    ];
-    for (const sel of sendSelectors) {
-      const btn = document.querySelector(sel);
+    const sendSel =
+      'button[data-testid="send-button"], #send-message-button, button[aria-label="Send prompt"], button[aria-label="Send message"], button[aria-label="Send Message"], button[aria-label="Send"], div[role="button"][aria-label="Send"], button[aria-label="Kirim pesan"], div[role="button"][aria-label="Kirim"], button.send-button, div[role="button"][aria-label*="Send"], div[role="button"][aria-label*="Kirim"], button[type="submit"]';
+    for (const btn of document.querySelectorAll(sendSel)) {
       if (
-        btn &&
         !btn.closest("#ulai-floating-dock") &&
         !btn.disabled &&
         btn.getAttribute("aria-disabled") !== "true" &&
@@ -295,56 +483,66 @@
       }
     }
 
-    if (detectSource() === "deepseek" && lastChatInputEl) {
-      const box = lastChatInputEl.closest("form") || lastChatInputEl.parentElement?.parentElement;
-      if (box) {
-        const btns = Array.from(box.querySelectorAll('div[role="button"], button')).filter(
-          (b) => b.offsetParent !== null && b.getAttribute("aria-disabled") !== "true" && !b.disabled
-        );
-        if (btns.length) {
-          btns[btns.length - 1].click();
-          return true;
-        }
-      }
-    }
-
     const target = lastChatInputEl || document.activeElement;
     if (target) {
-      target.focus();
+      target.focus({ preventScroll: true });
       const opts = { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true, cancelable: true };
       target.dispatchEvent(new KeyboardEvent("keydown", opts));
-      target.dispatchEvent(new KeyboardEvent("keypress", opts));
       target.dispatchEvent(new KeyboardEvent("keyup", opts));
       return true;
     }
     return false;
   }
 
-  // --- 6. Tool Parsing & Clean UI ---
-  function normalizeToolCandidate(obj, idx) {
+  function installUserSendListeners() {
+    document.addEventListener(
+      "keydown",
+      (e) => {
+        if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+        const t = e.target;
+        if (t instanceof HTMLElement && !t.closest("#ulai-floating-dock") && (t.tagName === "TEXTAREA" || t.isContentEditable)) {
+          const val = (t instanceof HTMLTextAreaElement ? t.value : t.textContent || "").trim();
+          if (val && !val.startsWith(PREFIX_INIT)) armForNextReply(true);
+        }
+      },
+      true
+    );
+    document.addEventListener(
+      "click",
+      (e) => {
+        const btn = e.target instanceof HTMLElement ? e.target.closest('button, div[role="button"]') : null;
+        if (!btn || btn.closest("#ulai-floating-dock")) return;
+        const meta = `${btn.id} ${btn.getAttribute("data-testid") || ""} ${btn.getAttribute("aria-label") || ""}`.toLowerCase();
+        if (meta.includes("send") || meta.includes("kirim") || btn.getAttribute("type") === "submit") {
+          armForNextReply(true);
+        }
+      },
+      true
+    );
+  }
+
+  function normalizeTool(obj, idx) {
     if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
-    if (typeof obj.tool !== "string" || !obj.tool.trim()) return null;
+    if (typeof obj.tool !== "string" || !knownToolSet.has(obj.tool.trim())) return null;
     return {
-      id: typeof obj.id === "string" && obj.id ? obj.id : "web_" + Date.now() + "_" + idx,
-      tool: obj.tool,
+      id: typeof obj.id === "string" && obj.id ? obj.id : `web_${Date.now()}_${idx}`,
+      tool: obj.tool.trim(),
       arguments: obj.arguments && typeof obj.arguments === "object" ? obj.arguments : {},
       source: detectSource(),
       reason: typeof obj.reason === "string" ? obj.reason : undefined,
     };
   }
 
-  function tryParseToolBlocks(raw) {
+  function parseToolBlocks(raw) {
     const trimmed = raw.trim();
     if (!trimmed) return [];
     try {
       const parsed = JSON.parse(trimmed);
-      if (Array.isArray(parsed)) {
-        return parsed.map((x, i) => normalizeToolCandidate(x, i + 1)).filter(Boolean);
-      }
-      const single = normalizeToolCandidate(parsed, 1);
+      if (Array.isArray(parsed)) return parsed.map((x, i) => normalizeTool(x, i + 1)).filter(Boolean);
+      const single = normalizeTool(parsed, 1);
       return single ? [single] : [];
     } catch {
-      const results = [];
+      const out = [];
       let depth = 0, inStr = false, esc = false, start = -1;
       for (let i = 0; i < trimmed.length; i++) {
         const ch = trimmed[i];
@@ -362,260 +560,314 @@
           depth--;
           if (depth === 0 && start !== -1) {
             try {
-              const norm = normalizeToolCandidate(JSON.parse(trimmed.slice(start, i + 1)), results.length + 1);
-              if (norm) results.push(norm);
+              const n = normalizeTool(JSON.parse(trimmed.slice(start, i + 1)), out.length + 1);
+              if (n) out.push(n);
             } catch {}
             start = -1;
           }
         }
       }
-      return results;
+      return out;
     }
-  }
-
-  function formatToolResult(res) {
-    return [
-      "Hasil eksekusi Local AI Agent:",
-      "```ulai-tool-result",
-      JSON.stringify(res, null, 2),
-      "```",
-      "Lanjutkan tugas pengguna. Jika masih ada file yang perlu dibuat/diedit atau perintah terminal yang perlu dijalankan, LANGSUNG tulis blok markdown `ulai-tool` berikutnya (JANGAN hanya memberi blueprint manual).",
-    ].join("\n");
   }
 
   function applyVisibilityToAll() {
     document.querySelectorAll("[data-ulai-collapsible='1']").forEach((el) => {
-      const forceShow = el.dataset.ulaiForceShow === "1";
-      const hide = state.hideToolJson && !forceShow;
-      if (el.classList.contains("ulai-hidden") !== hide) {
-        el.classList.toggle("ulai-hidden", hide);
-      }
+      el.dataset.ulaiHidden = state.hideToolJson && el.dataset.ulaiForceShow !== "1" ? "1" : "0";
+    });
+    document.querySelectorAll("[data-ulai-bubble-body='1']").forEach((el) => {
+      el.dataset.ulaiBubbleCollapsed = state.hideToolJson && el.dataset.ulaiBubbleExpanded !== "1" ? "1" : "0";
     });
   }
 
-  function isStreamingUlaiBlock(pre, codeEl) {
-    const cls = `${pre.className} ${codeEl.className}`.toLowerCase();
-    if (cls.includes("ulai-tool") && !cls.includes("ulai-tool-result")) return true;
-    const sample = (codeEl.textContent || "").slice(0, 140).trimStart();
-    return sample.startsWith("{") && sample.includes('"tool"');
-  }
+  function collapseUlaiBubblesInSubtree(root) {
+    if (!root || root.nodeType !== Node.ELEMENT_NODE) return;
+    if (root.id === "ulai-floating-dock" || root.dataset?.ulaiBubbleBound === "1") return;
+    const rt = root.textContent;
+    if (!rt || (!rt.includes(PREFIX_RESULT) && !rt.includes(PREFIX_INIT))) return;
 
-  function tryExpandCollapsedBlock(pre) {
-    if (pre.dataset.ulaiExpanded === "1") return;
-    const container = pre.parentElement?.parentElement?.parentElement || pre.parentElement?.parentElement || pre.parentElement || pre;
-    for (const el of container.querySelectorAll('button, [role="button"], div, span')) {
-      if (el.closest(".ulai-tool-bar") || el.contains(pre) || el.children.length > 2) continue;
-      const lbl = (el.textContent || "").toLowerCase().trim();
-      if (!lbl || lbl.length > 45) continue;
-      if (
-        lbl.includes("baris disembunyikan") ||
-        lbl.includes("lines hidden") ||
-        lbl.includes("line hidden") ||
-        lbl.includes("show more") ||
-        lbl.includes("tampilkan lebih")
-      ) {
-        pre.dataset.ulaiExpanded = "1";
-        el.click();
-        return;
-      }
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        if (n.nodeType === Node.ELEMENT_NODE) {
+          const el = n;
+          if (
+            el.id === "ulai-floating-dock" ||
+            el.dataset?.ulaiBubbleBound === "1" ||
+            el.classList?.contains("ulai-tool-bar") ||
+            el.classList?.contains("ulai-result-drawer") ||
+            el.classList?.contains("ulai-collapse-header") ||
+            el.tagName === "TEXTAREA" || el.tagName === "SCRIPT" || el.tagName === "STYLE"
+          ) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_SKIP;
+        }
+        const t = (n.nodeValue || "").trimStart();
+        return t.startsWith(PREFIX_INIT) || t.startsWith(PREFIX_RESULT)
+          ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT;
+      },
+    });
+
+    const matches = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      const el = node.parentElement;
+      if (!el || el.closest("[contenteditable='true']")) continue;
+      const isInit = (node.nodeValue || "").trimStart().startsWith(PREFIX_INIT);
+      matches.push({ el, isInit, prefix: isInit ? PREFIX_INIT : PREFIX_RESULT });
     }
-  }
 
-  function collapseSystemAndResultMessages() {
-    const candidates = document.querySelectorAll(
-      '[data-message-author-role="user"], user-query, .user-query, .ds-message'
-    );
-    candidates.forEach((msgEl) => {
-      if (msgEl.dataset.ulaiMsgChecked === "1") return;
-      const head = (msgEl.textContent || "").slice(0, 220);
-      const isResult = head.includes("Hasil eksekusi Local AI Agent:") || head.includes("ulai-tool-result");
-      const isInit = head.includes("Kamu terhubung dengan Universal Local AI Agent");
-      if (!isResult && !isInit) {
-        if (head.trim().length > 25) msgEl.dataset.ulaiMsgChecked = "1";
-        return;
+    for (const { el, isInit, prefix } of matches) {
+      let box = el;
+      const parent = box.parentElement;
+      if (
+        parent && parent !== document.body &&
+        (box.tagName === "P" || box.tagName === "SPAN") &&
+        (parent.textContent || "").trimStart().startsWith(prefix) &&
+        !parent.querySelector("article, textarea, [contenteditable='true'], .ulai-tool-bar, [data-message-author-role], user-query") &&
+        parent.children.length <= 12
+      ) {
+        box = parent;
       }
+      if (
+        box.dataset.ulaiBubbleBound === "1" ||
+        box.closest("[data-ulai-bubble-bound='1']") ||
+        box.previousElementSibling?.classList.contains("ulai-collapse-header") ||
+        box.tagName === "BODY" || box.tagName === "MAIN" || box.tagName === "ARTICLE"
+      ) continue;
 
-      msgEl.dataset.ulaiMsgChecked = "1";
-      msgEl.dataset.ulaiCollapsible = "1";
+      box.dataset.ulaiBubbleBound = "1";
+      box.dataset.ulaiBubbleBody = "1";
+      box.dataset.ulaiBubbleExpanded = "0";
+      box.dataset.ulaiBubbleCollapsed = state.hideToolJson ? "1" : "0";
 
-      const pill = document.createElement("div");
-      pill.className = "ulai-result-pill";
-      pill.innerHTML = isInit
-        ? `<span>⚡ Terhubung ke Universal Local AI Agent</span>`
-        : `<span>↩️ Hasil Local Agent terkirim ke AI</span>`;
-
-      const toggleBtn = document.createElement("button");
-      toggleBtn.type = "button";
-      toggleBtn.className = "ulai-toggle-btn";
-      toggleBtn.textContent = "Detail";
-      toggleBtn.onclick = () => {
-        const shown = msgEl.dataset.ulaiForceShow === "1";
-        msgEl.dataset.ulaiForceShow = shown ? "0" : "1";
-        toggleBtn.textContent = shown ? "Detail" : "Sembunyikan";
+      const header = document.createElement("div");
+      header.className = "ulai-collapse-header";
+      const lbl = document.createElement("span");
+      lbl.textContent = isInit ? "System Prompt (Local AI)" : "Hasil Tool (Local AI)";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "ulai-collapse-btn";
+      btn.textContent = "Lihat";
+      btn.onclick = () => {
+        const next = box.dataset.ulaiBubbleExpanded !== "1";
+        box.dataset.ulaiBubbleExpanded = next ? "1" : "0";
+        btn.textContent = next ? "Tutup" : "Lihat";
         applyVisibilityToAll();
       };
-      pill.append(toggleBtn);
-      msgEl.parentElement?.insertBefore(pill, msgEl);
-      applyVisibilityToAll();
-    });
+      header.append(lbl, btn);
+      box.parentElement?.insertBefore(header, box);
+    }
   }
 
   function enhanceCodeBlocks() {
     mountDock();
-    collapseSystemAndResultMessages();
+    collapseUlaiBubblesInSubtree(document.querySelector("main") || document.body);
 
-    document.querySelectorAll("pre").forEach((pre) => {
-      if (pre.dataset.ulaiBound === "1" || pre.closest("#ulai-floating-dock")) return;
+    const isMeta = detectSource() === "meta";
+    const allPres = Array.from(document.querySelectorAll("pre"));
+
+    allPres.forEach((pre, preIndex) => {
+      if (isIgnoredPre(pre)) return;
       const codeEl = pre.querySelector("code") || pre;
-      const text = codeEl.textContent || "";
-      const trimmed = text.trim();
+      const trimmed = (codeEl.textContent || "").trim();
 
-      if (isStreamingUlaiBlock(pre, codeEl)) {
-        tryExpandCollapsedBlock(pre);
-        if (state.hideToolJson) {
-          pre.dataset.ulaiCollapsible = "1";
-          if (!pre.dataset.ulaiStreamPill) {
-            pre.dataset.ulaiStreamPill = "1";
-            pre.dataset.ulaiStreamLen = String(text.length);
-            pre.dataset.ulaiStreamSince = String(Date.now());
-            const sbar = document.createElement("div");
-            sbar.className = "ulai-tool-bar ulai-streaming-bar";
-            const stxt = document.createElement("span");
-            stxt.className = "ulai-tool-status";
-            stxt.textContent = "⏳ Menyiapkan perintah Local AI Agent...";
-            const tbtn = document.createElement("button");
-            tbtn.className = "ulai-toggle-btn";
-            tbtn.type = "button";
-            tbtn.textContent = "Detail";
-            tbtn.onclick = () => {
-              const shown = pre.dataset.ulaiForceShow === "1";
-              pre.dataset.ulaiForceShow = shown ? "0" : "1";
-              tbtn.textContent = shown ? "Detail" : "Sembunyikan";
-              applyVisibilityToAll();
-            };
-            sbar.append(stxt, tbtn);
-            pre.parentElement?.insertBefore(sbar, pre);
-          } else {
-            const curLen = String(text.length);
-            if (curLen !== pre.dataset.ulaiStreamLen) {
-              pre.dataset.ulaiStreamLen = curLen;
-              pre.dataset.ulaiStreamSince = String(Date.now());
-            } else if (Date.now() - Number(pre.dataset.ulaiStreamSince || Date.now()) > 5500) {
-              const st = pre.previousElementSibling?.querySelector(".ulai-tool-status");
-              if (st) st.textContent = "⚠️ JSON perintah tidak valid / terpotong — klik Detail.";
-            }
+      if (isMeta && pre.dataset.ulaiExpanded !== "1" && trimmed.includes('"tool"')) {
+        const box = pre.parentElement?.parentElement || pre.parentElement;
+        for (const el of box?.querySelectorAll("button, [role='button'], div, span") || []) {
+          if (el.children.length > 1 || el.contains(pre)) continue;
+          const t = (el.textContent || "").toLowerCase();
+          if (t.includes("baris disembunyikan") || t.includes("lines hidden")) {
+            pre.dataset.ulaiExpanded = "1";
+            el.click();
+            break;
           }
-          applyVisibilityToAll();
         }
       }
 
-      if (!trimmed.includes("}") || !trimmed.includes('"tool"')) return;
+      if (pre.dataset.ulaiBound === "1" || !trimmed.includes("}") || !trimmed.includes('"tool"')) return;
       if (pre.dataset.ulaiLastLen === String(trimmed.length)) return;
       pre.dataset.ulaiLastLen = String(trimmed.length);
 
-      const parsedList = tryParseToolBlocks(trimmed);
+      const parsedList = parseToolBlocks(trimmed);
       if (parsedList.length === 0) return;
 
       pre.dataset.ulaiBound = "1";
       pre.dataset.ulaiCollapsible = "1";
-      if (pre.previousElementSibling?.classList.contains("ulai-streaming-bar")) {
+      while (pre.previousElementSibling?.classList.contains("ulai-tool-bar")) {
         pre.previousElementSibling.remove();
       }
+      while (pre.nextElementSibling?.classList.contains("ulai-result-drawer")) {
+        pre.nextElementSibling.remove();
+      }
+
+      const blockKey = makeBlockKey(preIndex, trimmed);
+      const prevUi = blockUiState.get(blockKey);
 
       const bar = document.createElement("div");
       bar.className = "ulai-tool-bar";
 
+      const indicator = document.createElement("span");
+      indicator.className = "ulai-tool-indicator";
+      if (prevUi) indicator.append(prevUi.ok ? createCheckIconEl() : createErrIconEl());
+
       const label = document.createElement("span");
       label.className = "ulai-tool-label";
-      label.textContent =
-        parsedList.length === 1
-          ? `⚡ ${parsedList[0].tool}`
-          : `⚡ ${parsedList.length} tools (${parsedList.map((p) => p.tool).join(", ")})`;
-
-      const btn = document.createElement("button");
-      btn.className = "ulai-run-btn";
-      btn.type = "button";
-      btn.textContent = "Run";
+      label.textContent = parsedList.length === 1 ? parsedList[0].tool : `${parsedList.length} tools`;
 
       const status = document.createElement("span");
       status.className = "ulai-tool-status";
+      status.textContent = prevUi ? prevUi.statusText : "Siap";
+
+      const actions = document.createElement("span");
+      actions.className = "ulai-tool-actions";
+
+      const btn = document.createElement("button");
+      btn.className = "ulai-btn-subtle";
+      btn.type = "button";
+      btn.textContent = "Jalankan";
+      if (prevUi) btn.dataset.ulaiHidden = "1";
+
+      const resultDrawer = document.createElement("pre");
+      resultDrawer.className = "ulai-result-drawer";
+      resultDrawer.dataset.ulaiHidden = "1";
+      if (prevUi?.drawerText) resultDrawer.textContent = prevUi.drawerText;
 
       const toggleBtn = document.createElement("button");
-      toggleBtn.className = "ulai-toggle-btn";
+      toggleBtn.className = "ulai-btn-subtle";
       toggleBtn.type = "button";
       toggleBtn.textContent = "Detail";
       toggleBtn.onclick = () => {
-        const shown = pre.dataset.ulaiForceShow === "1";
-        pre.dataset.ulaiForceShow = shown ? "0" : "1";
-        toggleBtn.textContent = shown ? "Detail" : "Sembunyikan";
+        const next = pre.dataset.ulaiForceShow !== "1";
+        pre.dataset.ulaiForceShow = next ? "1" : "0";
+        toggleBtn.textContent = next ? "Tutup" : "Detail";
+        if (resultDrawer.textContent) resultDrawer.dataset.ulaiHidden = next ? "0" : "1";
         applyVisibilityToAll();
       };
 
-      const runTool = async () => {
-        btn.disabled = true;
-        try {
-          const latest = tryParseToolBlocks(codeEl.textContent || "");
-          const calls = latest.length > 0 ? latest : parsedList;
-          const parts = [];
-          let allOk = true;
-          for (let i = 0; i < calls.length; i++) {
-            const c = calls[i];
-            status.textContent =
-              calls.length > 1 ? `Menjalankan (${i + 1}/${calls.length}): ${c.tool}...` : `Menjalankan ${c.tool}...`;
-            void syncStateAndApprovals();
-            const res = await rpc("execute_tool", c);
-            if (!res.ok) allOk = false;
-            parts.push(formatToolResult(res));
-          }
-          const combined = parts.join("\n\n");
-          const inserted = insertTextIntoChatInput(combined);
-          if (inserted && state.autoRun) {
-            status.textContent = "Mengirim hasil ke AI...";
-            setTimeout(() => {
-              const sent = submitChatMessage();
-              status.textContent = sent
-                ? allOk ? "✅ Selesai (dikirim ke AI)" : "⚠️ Selesai dengan error (dikirim ke AI)"
-                : "✅ Selesai (tekan Enter untuk kirim)";
-            }, 400);
-          } else {
-            status.textContent = allOk ? "✅ Selesai" : "⚠️ Ada error";
-          }
-        } catch (err) {
-          status.textContent = `❌ ${err.message || err}`;
-        } finally {
-          btn.disabled = false;
-          void syncStateAndApprovals();
-        }
-      };
+      const handle = { blockKey, pre, codeEl, calls: parsedList, indicator, status, btn, resultDrawer };
+      blockHandles.set(blockKey, handle);
+      btn.onclick = () => void executeBatchAndReply([handle], false);
 
-      btn.onclick = () => void runTool();
-      bar.append(label, btn, status, toggleBtn);
+      actions.append(btn, toggleBtn);
+      bar.append(indicator, label, status, actions);
       pre.parentElement?.insertBefore(bar, pre);
+      pre.parentElement?.insertBefore(resultDrawer, pre.nextSibling);
       applyVisibilityToAll();
-
-      if (initialScanDone && state.autoRun && pre.dataset.ulaiAutoRan !== "1") {
-        pre.dataset.ulaiAutoRan = "1";
-        status.textContent = "Menunggu AI selesai...";
-        let lastLen = (codeEl.textContent || "").length;
-        const waitStable = () => {
-          setTimeout(() => {
-            const curLen = (codeEl.textContent || "").length;
-            if (curLen !== lastLen) {
-              lastLen = curLen;
-              waitStable();
-              return;
-            }
-            void runTool();
-          }, 850);
-        };
-        waitStable();
-      }
     });
   }
 
-  // --- 7. Throttled Safe Observer ---
+  async function executeBatchAndReply(handles, isAuto) {
+    if (isTurnExecuting || handles.length === 0) return;
+    isTurnExecuting = true;
+    updateDockStatus();
+
+    const allResults = [];
+    try {
+      for (const h of handles) {
+        executedBlockKeys.add(h.blockKey);
+        h.btn.disabled = true;
+        h.indicator.replaceChildren(createSpinnerEl());
+
+        const calls = parseToolBlocks(h.codeEl.textContent || "");
+        const list = calls.length > 0 ? calls : h.calls;
+        const blockResults = [];
+        let blockOk = true;
+
+        for (let i = 0; i < list.length; i++) {
+          const c = list[i];
+          h.status.textContent = list.length > 1 ? `Menjalankan ${i + 1}/${list.length} (${c.tool})` : `Menjalankan ${c.tool}...`;
+          void syncStateAndApprovals();
+          const res = await rpc("execute_tool", c);
+          if (!res.ok) blockOk = false;
+          blockResults.push(res);
+          allResults.push(res);
+        }
+
+        const drawerText = "Hasil:\n" + JSON.stringify(blockResults.length === 1 ? blockResults[0] : blockResults, null, 2);
+        h.resultDrawer.textContent = drawerText;
+        if (h.pre.dataset.ulaiForceShow === "1") h.resultDrawer.dataset.ulaiHidden = "0";
+
+        const finalStatus = blockOk ? "Selesai" : "Gagal";
+        h.indicator.replaceChildren(blockOk ? createCheckIconEl() : createErrIconEl());
+        h.status.textContent = finalStatus;
+        h.btn.dataset.ulaiHidden = "1";
+        blockUiState.set(h.blockKey, { ok: blockOk, statusText: finalStatus, drawerText });
+      }
+
+      for (let i = 0; isAiGenerating() && i < 15; i++) {
+        await new Promise((r) => setTimeout(r, 150));
+      }
+
+      const payload = allResults.length === 1 ? allResults[0] : allResults;
+      const formatted = [
+        PREFIX_RESULT,
+        "```ulai-tool-result",
+        JSON.stringify(payload, null, 2),
+        "```",
+        "Jika hasil di atas sudah cukup untuk menjawab permintaan pengguna, JANGAN panggil tool lagi — langsung berikan jawaban akhir yang jelas. Hanya tulis blok `ulai-tool` baru jika masih ada langkah yang belum selesai.",
+      ].join("\n");
+
+      if (insertTextIntoChatInput(formatted) && state.autoRun) {
+        consecutiveAutoTurns = isAuto ? consecutiveAutoTurns + 1 : 1;
+        if (consecutiveAutoTurns <= MAX_AUTO_TURNS) armForNextReply(false);
+        else disarm();
+        await new Promise((r) => setTimeout(r, 120));
+        submitChatMessage();
+      } else {
+        disarm();
+      }
+    } catch (err) {
+      for (const h of handles) {
+        h.indicator.replaceChildren(createErrIconEl());
+        h.status.textContent = err.message || String(err);
+        h.btn.disabled = false;
+      }
+      disarm();
+    } finally {
+      isTurnExecuting = false;
+      updateDockStatus();
+      void syncStateAndApprovals();
+    }
+  }
+
+  function checkArmedTurnCompletion() {
+    if (location.href !== lastObservedHref) {
+      lastObservedHref = location.href;
+      if (!armed || Date.now() - armedAt > 10_000) {
+        disarm();
+        snapshotExistingBlocks();
+        return;
+      }
+    }
+    if (!armed || !state.autoRun || isTurnExecuting) return;
+
+    const now = Date.now();
+    if (now - armedAt > 180_000) return disarm();
+    if (isAiGenerating()) {
+      lastMutationAt = now;
+      return;
+    }
+    if (now - lastMutationAt < 650 || now - armedAt < 900) return;
+
+    const allPres = Array.from(document.querySelectorAll("pre"));
+    const pending = [];
+    for (let idx = baselinePreCount; idx < allPres.length; idx++) {
+      const pre = allPres[idx];
+      if (isIgnoredPre(pre)) continue;
+      const codeEl = pre.querySelector("code") || pre;
+      const key = makeBlockKey(idx, codeEl.textContent || "");
+      if (executedBlockKeys.has(key)) continue;
+      const handle = blockHandles.get(key);
+      if (handle) pending.push(handle);
+    }
+
+    if (pending.length > 0) void executeBatchAndReply(pending, true);
+    else if (now - lastMutationAt >= 1800) disarm();
+  }
+
   let scanTimer = null;
   const OBS_OPTS = { childList: true, subtree: true, characterData: true };
+
   function runSafely() {
     observer.disconnect();
     try {
@@ -624,30 +876,41 @@
       if (document.body) observer.observe(document.body, OBS_OPTS);
     }
   }
-  const observer = new MutationObserver(() => {
-    if (scanTimer !== null) return;
-    scanTimer = setTimeout(() => {
-      scanTimer = null;
-      runSafely();
-    }, 250);
+
+  const observer = new MutationObserver((mutations) => {
+    lastMutationAt = Date.now();
+    if (state.hideToolJson) {
+      let disconnected = false;
+      for (const m of mutations) {
+        for (const added of m.addedNodes) {
+          if (added.nodeType === Node.ELEMENT_NODE) {
+            if (!disconnected) {
+              observer.disconnect();
+              disconnected = true;
+            }
+            collapseUlaiBubblesInSubtree(added);
+          }
+        }
+      }
+      if (disconnected && document.body) observer.observe(document.body, OBS_OPTS);
+    }
+    if (scanTimer === null) {
+      scanTimer = setTimeout(() => {
+        scanTimer = null;
+        runSafely();
+      }, 150);
+    }
   });
 
   function start() {
     mountDock();
-    void syncStateAndApprovals();
-    runSafely();
-    setInterval(() => void syncStateAndApprovals(), 1800);
-    setInterval(() => {
-      if (document.querySelector(".ulai-streaming-bar")) runSafely();
-    }, 1200);
-    setTimeout(() => {
-      initialScanDone = true;
-    }, 1500);
+    installUserSendListeners();
+    snapshotExistingBlocks();
+    void syncStateAndApprovals().then(() => runSafely());
+    setInterval(() => void syncStateAndApprovals(), 2000);
+    setInterval(checkArmedTurnCompletion, 250);
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", start);
-  } else {
-    start();
-  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", start);
+  else start();
 })();

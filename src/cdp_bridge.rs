@@ -1,13 +1,14 @@
 use crate::config::{browser_profile_dir, AppConfig};
 use crate::permissions::PermissionManager;
 use crate::tools::browser_tools::fetch_page_targets;
-use crate::tools::{build_system_prompt, execute_tool, ToolCallRequest};
+use crate::tools::{build_system_prompt, execute_tool, list_tool_descriptors, ToolCallRequest};
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::process::{Child, Command};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, OnceLock};
 use tokio::sync::{mpsc, Mutex, RwLock};
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::Message;
@@ -26,86 +27,61 @@ const AI_DOMAINS: &[&str] = &[
     "chat.z.ai",
 ];
 
+pub fn http_client() -> &'static reqwest::Client {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    CLIENT.get_or_init(|| {
+        reqwest::Client::builder()
+            .timeout(std::time::Duration::from_secs(2))
+            .build()
+            .unwrap()
+    })
+}
+
 pub fn is_supported_ai_url(url: &str) -> bool {
     let lower = url.to_lowercase();
     AI_DOMAINS.iter().any(|d| lower.contains(d))
 }
 
-pub fn find_browser_executable() -> Option<PathBuf> {
-    #[cfg(windows)]
-    {
-        let local_app_data = std::env::var("LOCALAPPDATA").unwrap_or_default();
-        let candidates = [
-            r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
-            r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe".to_string(),
-            format!(r"{local_app_data}\Google\Chrome\Application\chrome.exe"),
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe".to_string(),
-            r"C:\Program Files\Microsoft\Edge\Application\msedge.exe".to_string(),
-            r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe".to_string(),
-            format!(r"{local_app_data}\BraveSoftware\Brave-Browser\Application\brave.exe"),
-        ];
-        for c in candidates {
-            let p = PathBuf::from(&c);
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
+fn find_browser_executable() -> Option<PathBuf> {
+    let local = std::env::var("LOCALAPPDATA").unwrap_or_default();
+    let candidates = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe".to_string(),
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe".to_string(),
+        format!(r"{local}\Google\Chrome\Application\chrome.exe"),
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe".to_string(),
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe".to_string(),
+        r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe".to_string(),
+    ];
+    candidates.into_iter().map(PathBuf::from).find(|p| p.exists())
+}
 
-    #[cfg(target_os = "macos")]
-    {
-        let candidates = [
-            "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-            "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
-            "/Applications/Brave Browser.app/Contents/MacOS/Brave Browser",
-        ];
-        for c in candidates {
-            let p = PathBuf::from(c);
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
+pub async fn is_cdp_alive(cdp_port: u16) -> bool {
+    let url = format!("http://127.0.0.1:{cdp_port}/json/version");
+    matches!(http_client().get(&url).send().await, Ok(r) if r.status().is_success())
+}
 
-    #[cfg(target_os = "linux")]
-    {
-        let candidates = [
-            "/usr/bin/google-chrome",
-            "/usr/bin/chromium",
-            "/usr/bin/chromium-browser",
-            "/usr/bin/microsoft-edge",
-        ];
-        for c in candidates {
-            let p = PathBuf::from(c);
-            if p.exists() {
-                return Some(p);
-            }
-        }
-    }
-
-    None
+pub async fn open_tab_via_cdp(cdp_port: u16, url: &str) -> Result<(), String> {
+    http_client()
+        .put(format!("http://127.0.0.1:{cdp_port}/json/new?{url}"))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    Ok(())
 }
 
 pub fn launch_browser(cdp_port: u16, start_url: &str) -> Result<Child, String> {
-    let exe = find_browser_executable().ok_or(
-        "Tidak ditemukan Google Chrome, Microsoft Edge, atau Brave di komputer ini.",
-    )?;
-    let profile = browser_profile_dir();
-
-    println!(
-        "[Browser] Membuka {} (CDP port {})...",
-        exe.display(),
-        cdp_port
-    );
-
+    let exe = find_browser_executable()
+        .ok_or("Tidak ditemukan Chrome, Edge, atau Brave di komputer ini.")?;
     Command::new(exe)
-        .arg(format!("--remote-debugging-port={cdp_port}"))
-        .arg(format!("--user-data-dir={}", profile.to_string_lossy()))
-        .arg("--no-first-run")
-        .arg("--no-default-browser-check")
-        .arg(start_url)
+        .args([
+            &format!("--remote-debugging-port={cdp_port}"),
+            &format!("--user-data-dir={}", browser_profile_dir().to_string_lossy()),
+            "--no-first-run",
+            "--no-default-browser-check",
+            start_url,
+        ])
         .spawn()
-        .map_err(|e| format!("Gagal meluncurkan browser: {e}"))
+        .map_err(|e| format!("Gagal membuka browser: {e}"))
 }
 
 pub async fn run_cdp_watcher(
@@ -118,46 +94,30 @@ pub async fn run_cdp_watcher(
 
     loop {
         if let Ok(targets) = fetch_page_targets(cdp_port).await {
-            for target in targets {
-                if !is_supported_ai_url(&target.url) {
+            for t in targets {
+                if !is_supported_ai_url(&t.url) {
                     continue;
                 }
-                let Some(ws_url) = target.web_socket_debugger_url else {
+                let Some(ws_url) = t.web_socket_debugger_url else {
                     continue;
                 };
-
-                let mut guard = attached.lock().await;
-                if guard.contains(&target.id) {
+                if !attached.lock().await.insert(t.id.clone()) {
                     continue;
                 }
-                guard.insert(target.id.clone());
-                drop(guard);
 
-                let target_id = target.id.clone();
-                let target_url = target.url.clone();
-                let attached_clone = Arc::clone(&attached);
-                let config_clone = Arc::clone(&config);
-                let perms_clone = Arc::clone(&permissions);
-                let hub_url_clone = hub_url.clone();
-
+                let (id, attached_c, cfg_c, perms_c, hub_c) = (
+                    t.id,
+                    Arc::clone(&attached),
+                    Arc::clone(&config),
+                    Arc::clone(&permissions),
+                    hub_url.clone(),
+                );
                 tokio::spawn(async move {
-                    println!("[CDP] Terhubung ke tab AI: {target_url}");
-                    if let Err(e) = attach_to_tab(
-                        &ws_url,
-                        cdp_port,
-                        &hub_url_clone,
-                        config_clone,
-                        perms_clone,
-                    )
-                    .await
-                    {
-                        eprintln!("[CDP] Koneksi tab ({target_url}) berakhir: {e}");
-                    }
-                    attached_clone.lock().await.remove(&target_id);
+                    let _ = attach_to_tab(&ws_url, cdp_port, &hub_c, cfg_c, perms_c).await;
+                    attached_c.lock().await.remove(&id);
                 });
             }
         }
-
         tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
     }
 }
@@ -169,10 +129,7 @@ async fn attach_to_tab(
     config: Arc<RwLock<AppConfig>>,
     permissions: Arc<PermissionManager>,
 ) -> Result<(), String> {
-    let (ws, _) = connect_async(ws_url)
-        .await
-        .map_err(|e| format!("WebSocket connect gagal: {e}"))?;
-
+    let (ws, _) = connect_async(ws_url).await.map_err(|e| e.to_string())?;
     let (mut sink, mut stream) = ws.split();
     let (tx, mut rx) = mpsc::unbounded_channel::<String>();
 
@@ -184,133 +141,105 @@ async fn attach_to_tab(
         }
     });
 
-    let send_cdp = |id: u64, method: &str, params: Value| {
-        let payload = json!({ "id": id, "method": method, "params": params }).to_string();
-        let _ = tx.send(payload);
+    let next_id = Arc::new(AtomicU64::new(1));
+    let send = |method: &str, params: Value| {
+        let id = next_id.fetch_add(1, Ordering::Relaxed);
+        let _ = tx.send(json!({ "id": id, "method": method, "params": params }).to_string());
     };
 
-    // Enable Page & Runtime domains, expose private `ulaiCall` binding, and inject bridge
-    send_cdp(1, "Page.enable", json!({}));
-    send_cdp(2, "Runtime.enable", json!({}));
-    send_cdp(3, "Runtime.addBinding", json!({ "name": "ulaiCall" }));
-    send_cdp(
-        4,
-        "Page.addScriptToEvaluateOnNewDocument",
-        json!({ "source": INJECTED_BRIDGE_JS }),
-    );
-    send_cdp(
-        5,
-        "Runtime.evaluate",
-        json!({ "expression": INJECTED_BRIDGE_JS }),
-    );
+    send("Page.enable", json!({}));
+    send("Runtime.enable", json!({}));
+    send("Runtime.addBinding", json!({ "name": "ulaiCall" }));
+    send("Page.addScriptToEvaluateOnNewDocument", json!({ "source": INJECTED_BRIDGE_JS }));
+    send("Runtime.evaluate", json!({ "expression": INJECTED_BRIDGE_JS }));
 
-    let next_id = Arc::new(std::sync::atomic::AtomicU64::new(100));
-
-    while let Some(msg) = stream.next().await {
-        let Ok(Message::Text(txt)) = msg else {
-            continue;
-        };
+    while let Some(Ok(Message::Text(txt))) = stream.next().await {
         let Ok(val) = serde_json::from_str::<Value>(&txt) else {
             continue;
         };
+        let method = val["method"].as_str().unwrap_or("");
 
-        let method = val.get("method").and_then(|v| v.as_str()).unwrap_or("");
-
-        // Re-inject bridge if SPA or navigation clears window state
         if method == "Page.loadEventFired" || method == "Page.navigatedWithinDocument" {
-            let id = next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            send_cdp(id, "Runtime.addBinding", json!({ "name": "ulaiCall" }));
-            let id2 = next_id.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            send_cdp(
-                id2,
-                "Runtime.evaluate",
-                json!({ "expression": INJECTED_BRIDGE_JS }),
-            );
+            send("Runtime.addBinding", json!({ "name": "ulaiCall" }));
+            send("Runtime.evaluate", json!({ "expression": INJECTED_BRIDGE_JS }));
             continue;
         }
 
-        if method == "Runtime.bindingCalled"
-            && val["params"]["name"].as_str() == Some("ulaiCall")
-        {
-            let Some(payload_str) = val["params"]["payload"].as_str() else {
+        if method == "Runtime.bindingCalled" && val["params"]["name"].as_str() == Some("ulaiCall") {
+            let Some(raw) = val["params"]["payload"].as_str() else {
                 continue;
             };
-            let Ok(req_val) = serde_json::from_str::<Value>(payload_str) else {
+            let Ok(req) = serde_json::from_str::<Value>(raw) else {
                 continue;
             };
-            let call_id = req_val["callId"].as_str().unwrap_or("").to_string();
-            let action = req_val["action"].as_str().unwrap_or("").to_string();
-            let payload = req_val.get("payload").cloned().unwrap_or(json!({}));
+            let call_id = req["callId"].as_str().unwrap_or("").to_string();
+            let action = req["action"].as_str().unwrap_or("").to_string();
+            let payload = req.get("payload").cloned().unwrap_or(json!({}));
 
-            let tx_clone = tx.clone();
-            let next_id_clone = Arc::clone(&next_id);
-            let config_clone = Arc::clone(&config);
-            let perms_clone = Arc::clone(&permissions);
-            let hub_url_owned = hub_url.to_string();
+            let (tx_c, next_c, cfg_c, perms_c, hub_c) = (
+                tx.clone(),
+                Arc::clone(&next_id),
+                Arc::clone(&config),
+                Arc::clone(&permissions),
+                hub_url.to_string(),
+            );
 
             tokio::spawn(async move {
                 let result: Result<Value, String> = match action.as_str() {
                     "get_state" => {
-                        let cfg = config_clone.read().await;
+                        let cfg = cfg_c.read().await;
+                        let known: Vec<String> =
+                            list_tool_descriptors(&cfg).into_iter().map(|t| t.name).collect();
                         Ok(json!({
                             "activeRoot": cfg.active_root,
                             "autoApproveAll": cfg.auto_approve_all,
                             "autoRun": cfg.auto_run,
                             "hideToolJson": cfg.hide_tool_json,
-                            "hubUrl": hub_url_owned
+                            "hubUrl": hub_c,
+                            "knownTools": known
                         }))
                     }
                     "get_system_prompt" => {
-                        let cfg = config_clone.read().await;
-                        Ok(json!({ "prompt": build_system_prompt(&cfg) }))
+                        Ok(json!({ "prompt": build_system_prompt(&*cfg_c.read().await) }))
                     }
                     "list_approvals" => {
-                        let list = perms_clone.list_pending().await;
-                        Ok(json!({ "approvals": list }))
+                        Ok(json!({ "approvals": perms_c.list_pending().await }))
                     }
                     "decide_approval" => {
-                        let id = payload["id"].as_str().unwrap_or("");
-                        let approved = payload["approved"].as_bool().unwrap_or(false);
-                        let ok = perms_clone.decide(id, approved).await;
+                        let ok = perms_c
+                            .decide(
+                                payload["id"].as_str().unwrap_or(""),
+                                payload["approved"].as_bool().unwrap_or(false),
+                            )
+                            .await;
                         Ok(json!({ "ok": ok }))
                     }
-                    "execute_tool" => {
-                        match serde_json::from_value::<ToolCallRequest>(payload) {
-                            Ok(tool_req) => {
-                                let res = execute_tool(
-                                    tool_req,
-                                    &config_clone,
-                                    &perms_clone,
-                                    cdp_port,
-                                )
-                                .await;
-                                Ok(serde_json::to_value(res).unwrap_or(json!({})))
-                            }
-                            Err(e) => Err(format!("Payload tool tidak valid: {e}")),
+                    "execute_tool" => match serde_json::from_value::<ToolCallRequest>(payload) {
+                        Ok(treq) => {
+                            let res = execute_tool(treq, &cfg_c, &perms_c, cdp_port).await;
+                            Ok(serde_json::to_value(res).unwrap_or_default())
                         }
-                    }
+                        Err(e) => Err(format!("Payload tidak valid: {e}")),
+                    },
                     _ => Err(format!("Action tidak dikenal: {action}")),
                 };
 
-                let (ok, data_val, err_val) = match result {
+                let (ok, data, err) = match result {
                     Ok(v) => (true, v, Value::Null),
                     Err(e) => (false, Value::Null, Value::String(e)),
                 };
-
-                let call_id_json = serde_json::to_string(&call_id).unwrap();
-                let data_json = serde_json::to_string(&data_val).unwrap();
-                let err_json = serde_json::to_string(&err_val).unwrap();
                 let expr = format!(
-                    "window.__ulaiResolve && window.__ulaiResolve({call_id_json}, {ok}, {data_json}, {err_json});"
+                    "window.__ulaiResolve?.({}, {}, {}, {});",
+                    serde_json::to_string(&call_id).unwrap(),
+                    ok,
+                    serde_json::to_string(&data).unwrap(),
+                    serde_json::to_string(&err).unwrap(),
                 );
-                let id = next_id_clone.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                let msg = json!({
-                    "id": id,
-                    "method": "Runtime.evaluate",
-                    "params": { "expression": expr }
-                })
-                .to_string();
-                let _ = tx_clone.send(msg);
+                let id = next_c.fetch_add(1, Ordering::Relaxed);
+                let _ = tx_c.send(
+                    json!({ "id": id, "method": "Runtime.evaluate", "params": { "expression": expr } })
+                        .to_string(),
+                );
             });
         }
     }

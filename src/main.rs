@@ -11,7 +11,9 @@ use std::net::TcpListener;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
-fn find_free_port(preferred: u16) -> u16 {
+const DEFAULT_CDP_PORT: u16 = 9333;
+
+fn free_port(preferred: u16) -> u16 {
     if TcpListener::bind(("127.0.0.1", preferred)).is_ok() {
         return preferred;
     }
@@ -23,72 +25,72 @@ fn find_free_port(preferred: u16) -> u16 {
 
 #[tokio::main]
 async fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let no_launch_browser = args.iter().any(|a| a == "--no-browser");
-
     let config = Arc::new(RwLock::new(AppConfig::load()));
     let permissions = Arc::new(PermissionManager::new(120));
 
-    let hub_port = find_free_port(4317);
-    let cdp_port = find_free_port(9333);
+    let hub_port = free_port(4317);
     let hub_url = format!("http://127.0.0.1:{hub_port}/");
 
-    {
-        let cfg = config.read().await;
-        println!("====================================================");
-        println!(" Universal Local AI (Rust Native 1-File .exe)");
-        println!(" Hub URL   : {hub_url}");
-        println!(" CDP Port  : {cdp_port}");
-        println!(" Workspace : {}", cfg.active_root);
-        println!("====================================================");
-    }
+    let reusing = cdp_bridge::is_cdp_alive(DEFAULT_CDP_PORT).await;
+    let cdp_port = if reusing {
+        DEFAULT_CDP_PORT
+    } else {
+        free_port(DEFAULT_CDP_PORT)
+    };
 
-    // 1. Start localhost-only Launcher & Control Hub
+    println!("Universal Local AI | Hub: {hub_url} | CDP: {cdp_port}");
+    println!("Workspace: {}", config.read().await.active_root);
+
     let router = web_hub::create_router(HubState {
         config: Arc::clone(&config),
         permissions: Arc::clone(&permissions),
     });
     let listener = tokio::net::TcpListener::bind(("127.0.0.1", hub_port))
         .await
-        .expect("Gagal bind localhost port untuk Hub");
-
+        .expect("Gagal bind port Hub");
     tokio::spawn(async move {
-        if let Err(e) = axum::serve(listener, router).await {
-            eprintln!("[Hub] Server error: {e}");
+        let _ = axum::serve(listener, router).await;
+    });
+
+    tokio::spawn(cdp_bridge::run_cdp_watcher(
+        cdp_port,
+        hub_url.clone(),
+        Arc::clone(&config),
+        Arc::clone(&permissions),
+    ));
+
+    if reusing {
+        let _ = cdp_bridge::open_tab_via_cdp(cdp_port, &hub_url).await;
+    } else if let Err(e) = cdp_bridge::launch_browser(cdp_port, &hub_url) {
+        eprintln!("[Error] {e}");
+        let _ = tokio::signal::ctrl_c().await;
+        return;
+    } else {
+        for _ in 0..30 {
+            if cdp_bridge::is_cdp_alive(cdp_port).await {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(500)).await;
         }
-    });
+    }
 
-    // 2. Start background CDP tab watcher & bridge injector
-    let watcher_cfg = Arc::clone(&config);
-    let watcher_perms = Arc::clone(&permissions);
-    let watcher_hub = hub_url.clone();
-    tokio::spawn(async move {
-        cdp_bridge::run_cdp_watcher(cdp_port, watcher_hub, watcher_cfg, watcher_perms).await;
-    });
-
-    // 3. Launch real Chrome / Edge with dedicated profile & CDP enabled
-    if !no_launch_browser {
-        match cdp_bridge::launch_browser(cdp_port, &hub_url) {
-            Ok(mut child) => {
-                println!("[Ready] Tutup jendela browser Universal Local AI untuk keluar.");
-                let wait_browser = tokio::task::spawn_blocking(move || child.wait());
-                tokio::select! {
-                    _ = wait_browser => {
-                        println!("[Exit] Jendela browser ditutup. Menghentikan agent...");
-                    }
-                    _ = tokio::signal::ctrl_c() => {
-                        println!("\n[Exit] Ctrl+C diterima. Menghentikan agent...");
-                    }
+    let wait_browser_close = async {
+        let mut misses = 0u8;
+        loop {
+            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            if cdp_bridge::is_cdp_alive(cdp_port).await {
+                misses = 0;
+            } else {
+                misses += 1;
+                if misses >= 2 {
+                    break;
                 }
             }
-            Err(e) => {
-                eprintln!("[Error] {e}");
-                println!("Tekan Ctrl+C untuk keluar...");
-                let _ = tokio::signal::ctrl_c().await;
-            }
         }
-    } else {
-        println!("[Headless] Menunggu Ctrl+C...");
-        let _ = tokio::signal::ctrl_c().await;
+    };
+
+    tokio::select! {
+        _ = wait_browser_close => {}
+        _ = tokio::signal::ctrl_c() => {}
     }
 }

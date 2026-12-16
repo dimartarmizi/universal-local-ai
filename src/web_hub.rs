@@ -156,130 +156,202 @@ const LAUNCHER_HTML: &str = r#"<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Universal Local AI — Hub</title>
+  <title>Universal Local AI</title>
   <link rel="icon" href="/logo.png" />
   <style>
-    * { box-sizing: border-box; }
+    *, *::before, *::after { box-sizing: border-box; }
     body {
-      margin: 0; padding: 28px 18px 60px;
-      font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
-      background: radial-gradient(circle at top right, #1e293b 0%, #0b1120 55%);
-      color: #e2e8f0; min-height: 100vh;
+      margin: 0; padding: 40px 20px 64px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
+      background: #09090b; color: #e4e4e7;
+      -webkit-font-smoothing: antialiased;
     }
-    .wrap { max-width: 960px; margin: 0 auto; }
-    .header { display: flex; align-items: center; gap: 16px; margin-bottom: 24px; }
-    .header img { width: 56px; height: 56px; border-radius: 14px; box-shadow: 0 8px 24px rgba(56,189,248,0.25); }
-    .header h1 { margin: 0; font-size: 24px; }
-    .header p { margin: 4px 0 0; color: #94a3b8; font-size: 14px; }
-    .badge-live {
-      margin-left: auto; background: rgba(34,197,94,0.15); color: #4ade80;
-      border: 1px solid rgba(34,197,94,0.4); padding: 6px 12px;
-      border-radius: 999px; font-size: 12px; font-weight: 600;
+    .wrap { max-width: 720px; margin: 0 auto; }
+
+    .header {
+      display: flex; align-items: center; gap: 12px;
+      margin-bottom: 32px;
     }
-    .card {
-      background: rgba(30, 41, 59, 0.78); border: 1px solid #334155;
-      border-radius: 14px; padding: 18px; margin-bottom: 18px;
-      backdrop-filter: blur(8px);
+    .header img { width: 32px; height: 32px; border-radius: 8px; }
+    .header h1 { margin: 0; font-size: 16px; font-weight: 600; color: #fafafa; letter-spacing: -0.01em; }
+    .header p { margin: 2px 0 0; font-size: 12.5px; color: #71717a; }
+
+    section { margin-bottom: 24px; }
+    .section-title {
+      font-size: 11.5px; font-weight: 500; text-transform: uppercase;
+      letter-spacing: 0.05em; color: #71717a; margin: 0 0 10px;
     }
-    .card h2 { margin: 0 0 12px; font-size: 15px; color: #f8fafc; }
+
+    .panel {
+      background: #111113; border: 1px solid #27272a;
+      border-radius: 10px; padding: 14px;
+    }
+
     .grid-ai {
-      display: grid; grid-template-columns: repeat(auto-fill, minmax(185px, 1fr)); gap: 12px;
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px;
     }
-    .ai-btn {
-      display: flex; flex-direction: column; gap: 4px; text-decoration: none;
-      background: #0f172a; border: 1px solid #334155; border-radius: 12px;
-      padding: 14px; color: #f8fafc; transition: all 0.15s ease;
+    @media (max-width: 600px) { .grid-ai { grid-template-columns: repeat(2, 1fr); } }
+    .ai-link {
+      display: flex; flex-direction: column; gap: 2px;
+      text-decoration: none; background: #111113;
+      border: 1px solid #27272a; border-radius: 9px;
+      padding: 12px 14px; color: #fafafa;
+      transition: border-color 0.15s, background 0.15s;
     }
-    .ai-btn:hover { border-color: #38bdf8; transform: translateY(-2px); background: #162238; }
-    .ai-btn strong { font-size: 15px; }
-    .ai-btn span { font-size: 12px; color: #94a3b8; }
-    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .ai-link:hover { border-color: #52525b; background: #18181b; }
+    .ai-link strong { font-size: 13.5px; font-weight: 500; }
+    .ai-link span { font-size: 11.5px; color: #71717a; }
+
+    .ws-row { display: flex; gap: 8px; align-items: center; }
     .ws-path {
-      flex: 1; background: #020617; border: 1px solid #334155; border-radius: 8px;
-      padding: 10px 12px; font-family: ui-monospace, Consolas, monospace; font-size: 13px; color: #38bdf8;
+      flex: 1; background: #09090b; border: 1px solid #27272a; border-radius: 7px;
+      padding: 8px 11px; font-family: inherit;
+      font-size: 12.5px; color: #d4d4d8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
     }
+    .recent-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+    .recent-row:empty { display: none; }
+
     button {
-      border: 0; border-radius: 8px; padding: 10px 14px; font-weight: 600;
-      cursor: pointer; font-size: 13px; color: #fff; background: #2563eb;
+      font-family: inherit; border-radius: 7px; padding: 8px 13px;
+      font-size: 12.5px; font-weight: 500; cursor: pointer;
+      transition: opacity 0.15s, background 0.15s, border-color 0.15s;
     }
-    button:hover { opacity: 0.92; }
-    button.green { background: #16a34a; }
-    button.red { background: #dc2626; }
-    button.chip { background: #0f172a; border: 1px solid #334155; color: #cbd5e1; padding: 5px 10px; font-size: 12px; font-weight: 500; }
-    .toggles { display: flex; gap: 18px; flex-wrap: wrap; }
-    .toggle { display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; }
-    .toggle input { width: 16px; height: 16px; accent-color: #38bdf8; }
-    .tool-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 8px; }
-    .tool-item { background: #0f172a; border: 1px solid #1e293b; border-radius: 8px; padding: 9px 11px; font-size: 12px; }
-    .tool-item code { color: #38bdf8; font-weight: 600; }
-    .pill-policy { float: right; font-size: 10px; padding: 2px 7px; border-radius: 999px; background: #334155; }
-    pre { background: #020617; padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 12px; }
+    .btn-primary { background: #fafafa; color: #09090b; border: 0; font-weight: 600; }
+    .btn-primary:hover:not(:disabled) { opacity: 0.88; }
+    .btn-ghost { background: transparent; color: #a1a1aa; border: 1px solid #27272a; padding: 5px 9px; font-size: 11.5px; }
+    .btn-ghost:hover { color: #fafafa; border-color: #3f3f46; background: #18181b; }
+    .btn-danger { background: transparent; color: #f87171; border: 1px solid #3f3f46; }
+    .btn-danger:hover { background: rgba(239,68,68,0.08); }
+
+    .pref-list { display: flex; flex-direction: column; }
+    .pref-item {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      padding: 10px 0; border-bottom: 1px solid #1f1f23;
+    }
+    .pref-item:first-child { padding-top: 2px; }
+    .pref-item:last-child { border-bottom: 0; padding-bottom: 2px; }
+    .pref-label { font-size: 13px; color: #e4e4e7; }
+    .pref-desc { font-size: 11.5px; color: #71717a; margin-top: 2px; }
+
+    .switch { position: relative; display: inline-block; width: 34px; height: 20px; flex-shrink: 0; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider {
+      position: absolute; inset: 0; cursor: pointer;
+      background: #27272a; border-radius: 999px; transition: background 0.15s;
+    }
+    .slider::before {
+      content: ""; position: absolute; left: 2px; top: 2px;
+      width: 16px; height: 16px; border-radius: 50%;
+      background: #a1a1aa; transition: transform 0.15s, background 0.15s;
+    }
+    .switch input:checked + .slider { background: hsl(228, 97%, 48%); }
+    .switch input:checked + .slider::before { transform: translateX(14px); background: #fff; }
+
+    .approval-box { border-color: #3f3f46; }
+    .approval-entry { padding: 10px 0; border-top: 1px solid #27272a; }
+    .approval-entry:first-child { border-top: 0; padding-top: 0; }
+    pre {
+      background: #09090b; border: 1px solid #27272a; padding: 10px;
+      border-radius: 7px; overflow-x: auto; font-family: inherit; font-size: 12px; color: #d4d4d8; margin: 8px 0;
+    }
+
+    details {
+      background: #111113; border: 1px solid #27272a; border-radius: 10px;
+      padding: 12px 14px;
+    }
+    summary {
+      cursor: pointer; font-size: 12.5px; color: #a1a1aa; font-weight: 500;
+      list-style: none; display: flex; justify-content: space-between; align-items: center;
+    }
+    summary::-webkit-details-marker { display: none; }
+    .tools-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px;
+      margin-top: 12px; padding-top: 12px; border-top: 1px solid #1f1f23;
+    }
+    @media (max-width: 600px) { .tools-grid { grid-template-columns: 1fr; } }
+    .tool-row { font-size: 12px; color: #71717a; }
+    .tool-row code {
+      font-family: inherit; font-weight: 500;
+      color: #e4e4e7; font-size: 12px;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
-    <div class="header">
-      <img src="/logo.png" alt="Logo" />
+    <header class="header">
+      <img src="/logo.png" alt="Universal Local AI" />
       <div>
         <h1>Universal Local AI</h1>
-        <p>1 File .exe (Rust Native) — Tanpa Extension, Tanpa Token, Tanpa Node.js</p>
+        <p>Buka tab AI di bawah, lalu klik Hubungkan di pojok kanan bawah halaman chat.</p>
       </div>
-      <div class="badge-live">● Rust Agent Aktif</div>
-    </div>
+    </header>
 
-    <div class="card">
-      <h2>1. Pilih AI Favorit Kamu (Klik untuk Buka Tab Baru)</h2>
+    <section>
+      <div class="section-title">AI Web</div>
       <div class="grid-ai">
-        <a class="ai-btn" href="https://chatgpt.com" target="_blank"><strong>ChatGPT</strong><span>chatgpt.com</span></a>
-        <a class="ai-btn" href="https://gemini.google.com" target="_blank"><strong>Gemini</strong><span>gemini.google.com</span></a>
-        <a class="ai-btn" href="https://chat.deepseek.com" target="_blank"><strong>DeepSeek</strong><span>chat.deepseek.com</span></a>
-        <a class="ai-btn" href="https://www.meta.ai" target="_blank"><strong>Meta AI</strong><span>meta.ai</span></a>
-        <a class="ai-btn" href="https://claude.ai" target="_blank"><strong>Claude</strong><span>claude.ai</span></a>
-        <a class="ai-btn" href="https://grok.com" target="_blank"><strong>Grok</strong><span>grok.com</span></a>
-        <a class="ai-btn" href="https://chat.qwen.ai" target="_blank"><strong>Qwen Chat</strong><span>chat.qwen.ai</span></a>
-        <a class="ai-btn" href="https://chat.z.ai" target="_blank"><strong>Z.ai</strong><span>chat.z.ai</span></a>
+        <a class="ai-link" href="https://chatgpt.com" target="_blank"><strong>ChatGPT</strong><span>chatgpt.com</span></a>
+        <a class="ai-link" href="https://gemini.google.com" target="_blank"><strong>Gemini</strong><span>gemini.google.com</span></a>
+        <a class="ai-link" href="https://chat.deepseek.com" target="_blank"><strong>DeepSeek</strong><span>chat.deepseek.com</span></a>
+        <a class="ai-link" href="https://www.meta.ai" target="_blank"><strong>Meta AI</strong><span>meta.ai</span></a>
+        <a class="ai-link" href="https://claude.ai" target="_blank"><strong>Claude</strong><span>claude.ai</span></a>
+        <a class="ai-link" href="https://grok.com" target="_blank"><strong>Grok</strong><span>grok.com</span></a>
+        <a class="ai-link" href="https://chat.qwen.ai" target="_blank"><strong>Qwen</strong><span>chat.qwen.ai</span></a>
+        <a class="ai-link" href="https://chat.z.ai" target="_blank"><strong>Z.ai</strong><span>chat.z.ai</span></a>
       </div>
-      <p style="margin:12px 0 0;font-size:12px;color:#94a3b8;">
-        Tips: Setelah tab AI terbuka, klik tombol hijau <strong>⚡ Hubungkan</strong> di pojok kanan bawah layar chat AI — langsung jalan!
-      </p>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>2. Folder Proyek / Workspace Aktif</h2>
-      <div class="row">
-        <div id="wsPath" class="ws-path">Memuat...</div>
-        <button id="pickBtn" onclick="pickFolder()">📂 Pilih Folder</button>
+    <section>
+      <div class="section-title">Workspace</div>
+      <div class="panel">
+        <div class="ws-row">
+          <div id="wsPath" class="ws-path">Memuat...</div>
+          <button id="pickBtn" class="btn-primary" onclick="pickFolder()">Pilih Folder</button>
+        </div>
+        <div id="recentWs" class="recent-row"></div>
       </div>
-      <div id="recentWs" class="row" style="margin-top:10px;"></div>
-    </div>
+    </section>
 
-    <div class="card">
-      <h2>3. Mode Otomatis &amp; Tampilan</h2>
-      <div class="toggles">
-        <label class="toggle">
-          <input id="autoRun" type="checkbox" onchange="saveSettings()" />
-          <span>Full-Auto (Auto-Run &amp; Auto-Kirim Hasil)</span>
-        </label>
-        <label class="toggle">
-          <input id="autoApprove" type="checkbox" onchange="saveSettings()" />
-          <span style="color:#fbbf24;">Auto-Approve Semua Tool (Bypass Ask)</span>
-        </label>
-        <label class="toggle">
-          <input id="hideJson" type="checkbox" onchange="saveSettings()" />
-          <span style="color:#a78bfa;">Clean UI (Sembunyikan JSON Tool)</span>
-        </label>
+    <section>
+      <div class="section-title">Pengaturan</div>
+      <div class="panel pref-list">
+        <div class="pref-item">
+          <div>
+            <div class="pref-label">Auto-run &amp; kirim hasil</div>
+            <div class="pref-desc">Jalankan perintah tool otomatis dan kirim balik ke chat AI</div>
+          </div>
+          <label class="switch"><input id="autoRun" type="checkbox" onchange="saveSettings()" /><span class="slider"></span></label>
+        </div>
+        <div class="pref-item">
+          <div>
+            <div class="pref-label">Auto-approve semua tool</div>
+            <div class="pref-desc">Lewati konfirmasi manual untuk operasi tulis file dan terminal</div>
+          </div>
+          <label class="switch"><input id="autoApprove" type="checkbox" onchange="saveSettings()" /><span class="slider"></span></label>
+        </div>
+        <div class="pref-item">
+          <div>
+            <div class="pref-label">Sembunyikan JSON tool</div>
+            <div class="pref-desc">Lipat blok JSON perintah dan hasil agar chat tetap ringkas</div>
+          </div>
+          <label class="switch"><input id="hideJson" type="checkbox" onchange="saveSettings()" /><span class="slider"></span></label>
+        </div>
       </div>
-    </div>
+    </section>
 
-    <div id="approvalsCard" class="card" style="display:none;border-color:#f59e0b;">
-      <h2>⚠️ Menunggu Persetujuan Kamu</h2>
-      <div id="approvalsList"></div>
-    </div>
+    <section id="approvalsCard" style="display:none;">
+      <div class="section-title">Menunggu Persetujuan</div>
+      <div id="approvalsList" class="panel approval-box"></div>
+    </section>
 
-    <div class="card">
-      <h2>Tools Aktif (<span id="toolCount">0</span> Native Rust Tools)</h2>
-      <div id="toolsGrid" class="tool-list"></div>
-    </div>
+    <section>
+      <details>
+        <summary>
+          <span>Tools tersedia (<span id="toolCount">0</span>)</span>
+          <span style="font-size:11px;color:#71717a;">Lihat daftar</span>
+        </summary>
+        <div id="toolsGrid" class="tools-grid"></div>
+      </details>
+    </section>
   </div>
 
   <script>
@@ -299,8 +371,8 @@ const LAUNCHER_HTML: &str = r#"<!doctype html>
         (cfg.recentRoots || []).forEach(r => {
           if (r === cfg.activeRoot) return;
           const b = document.createElement('button');
-          b.className = 'chip';
-          b.textContent = '📁 ' + r;
+          b.className = 'btn-ghost';
+          b.textContent = r;
           b.onclick = () => selectFolder(r);
           recentEl.appendChild(b);
         });
@@ -311,12 +383,13 @@ const LAUNCHER_HTML: &str = r#"<!doctype html>
         if (approvals.length > 0) {
           card.style.display = 'block';
           list.innerHTML = approvals.map(a => `
-            <div style="border-top:1px solid #334155;padding:10px 0;">
-              <strong>${a.tool}</strong> <span style="color:#94a3b8;">(${a.source}) ${a.reason || ''}</span>
+            <div class="approval-entry">
+              <div style="font-size:13px;font-weight:500;color:#fafafa;">${a.tool} <span style="color:#71717a;font-weight:400;">(${a.source})</span></div>
+              ${a.reason ? `<div style="font-size:12px;color:#a1a1aa;margin-top:2px;">${a.reason}</div>` : ''}
               <pre>${JSON.stringify(a.arguments, null, 2)}</pre>
-              <div class="row">
-                <button class="green" onclick="decide('${a.id}', true)">Izinkan</button>
-                <button class="red" onclick="decide('${a.id}', false)">Tolak</button>
+              <div style="display:flex;gap:8px;">
+                <button class="btn-primary" onclick="decide('${a.id}', true)">Izinkan</button>
+                <button class="btn-danger" onclick="decide('${a.id}', false)">Tolak</button>
               </div>
             </div>
           `).join('');
@@ -329,10 +402,8 @@ const LAUNCHER_HTML: &str = r#"<!doctype html>
         const grid = document.getElementById('toolsGrid');
         if (grid.childElementCount !== tools.length) {
           grid.innerHTML = tools.map(t => `
-            <div class="tool-item">
-              <span class="pill-policy">${t.defaultPolicy}</span>
-              <code>${t.name}</code>
-              <div style="color:#94a3b8;margin-top:4px;">${t.description}</div>
+            <div class="tool-row">
+              <code>${t.name}</code> — ${t.description}
             </div>
           `).join('');
         }

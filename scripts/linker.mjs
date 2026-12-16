@@ -62,7 +62,6 @@ for (const arg of process.argv.slice(2)) {
   }
 }
 
-// Fallback Win32 import libs (advapi32, credui, secur32) AFTER gnullvm's own UCRT libs
 lldArgs.push(`-L${gnuSelfContainedLib}`);
 
 const res = spawnSync(lld, lldArgs, { stdio: "inherit" });
