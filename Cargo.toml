@@ -1,0 +1,28 @@
+[package]
+name = "ulai"
+version = "0.2.0"
+edition = "2021"
+description = "Universal Local AI Agent (Single .exe Rust + Native CDP Bridge for Chrome/Edge)"
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+futures-util = "0.3"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+rfd = "0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sysinfo = "0.33"
+tokio = { version = "1", features = ["full"] }
+tokio-tungstenite = "0.26"
+uuid = { version = "1", features = ["v4"] }
+walkdir = "2"
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
